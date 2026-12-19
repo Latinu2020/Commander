@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Commander</AssemblyName>
+    <RootNamespace>Commander</RootNamespace>
+    <TieredPGO>true</TieredPGO>
+    <ApplicationIcon>Commander.ico</ApplicationIcon>
+    <Version>1.2.0</Version>
+    <Product>Commander</Product>
+    <Company>Commander</Company>
+    <Description>Two-pane file manager</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+  </ItemGroup>
+</Project>

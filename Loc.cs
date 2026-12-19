@@ -1,0 +1,134 @@
+using System.Globalization;
+
+namespace Commander;
+
+/// <summary>Texte în engleză și română. Loc.T("cheie") sau Loc.F("cheie", args).</summary>
+public static class Loc
+{
+    public static string Lang { get; private set; } =
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ro" ? "ro" : "en";
+
+    public static event Action? Changed;
+
+    public static void SetLanguage(string lang)
+    {
+        if (lang != "en" && lang != "ro") lang = "en";
+        if (lang == Lang) return;
+        Lang = lang;
+        Changed?.Invoke();
+    }
+
+    public static string T(string key) =>
+        Strings.TryGetValue(key, out var v) ? (Lang == "ro" ? v.ro : v.en) : key;
+
+    public static string F(string key, params object[] args) => string.Format(T(key), args);
+
+    private static readonly Dictionary<string, (string en, string ro)> Strings = new()
+    {
+        ["colName"] = ("Name", "Nume"), ["colExt"] = ("Ext", "Ext"),
+        ["colSize"] = ("Size", "Mărime"), ["colDate"] = ("Date", "Data"),
+        ["noFolder"] = ("Folder does not exist: {0}", "Folderul nu există: {0}"),
+        ["status"] = ("{0} selected ({1})   |   {2} files, {3} folders", "{0} marcate ({1})   |   {2} fișiere, {3} foldere"),
+        ["free"] = ("{0} free of {1}", "{0} liberi din {1}"),
+
+        ["menuFile"] = ("File", "Fișier"), ["menuRefresh"] = ("Refresh", "Reîmprospătare"), ["menuExit"] = ("Exit", "Ieșire"),
+        ["menuCommands"] = ("Commands", "Comenzi"), ["menuSearch"] = ("Search files...", "Căutare fișiere..."),
+        ["menuMultiRename"] = ("Multi-rename...", "Redenumire în masă..."),
+        ["menuPack"] = ("Pack to zip...", "Împachetare în zip..."), ["menuUnpack"] = ("Unpack zip", "Despachetare zip"),
+        ["menuCompare"] = ("Compare folders", "Comparare foldere"), ["menuLang"] = ("Language", "Limbă"), ["menuTheme"] = ("Theme", "Temă"),
+        ["theme_light"] = ("Light", "Luminos"), ["theme_dark"] = ("Dark", "Întunecat"),
+        ["theme_nord"] = ("Nord", "Nord"), ["theme_tokyo"] = ("Tokyo Night", "Tokyo Night"),
+        ["theme_maclight"] = ("macOS Light", "macOS Luminos"), ["theme_macdark"] = ("macOS Dark", "macOS Întunecat"),
+        ["menuView"] = ("View", "Vizualizare"),
+        ["menuGo"] = ("Go", "Navigare"), ["menuTabs"] = ("Tabs", "Taburi"),
+        ["tabNew"] = ("New tab", "Tab nou"), ["tabClose"] = ("Close tab", "Închide tabul"),
+        ["tabNext"] = ("Next tab", "Tabul următor"), ["tabPrev"] = ("Previous tab", "Tabul anterior"),
+        ["goBack"] = ("Back", "Înapoi"), ["goForward"] = ("Forward", "Înainte"), ["goUp"] = ("Up one level", "Un nivel mai sus"),
+        ["goFilter"] = ("Filter list...", "Filtrare listă..."), ["filterLabel"] = ("Filter:", "Filtru:"),
+        ["cmdFolderSizes"] = ("Calculate folder sizes", "Calculează mărimea folderelor"),
+        ["cmdCopyPath"] = ("Copy path", "Copiază calea"), ["cmdTerminal"] = ("Open terminal here", "Deschide terminal aici"),
+        ["cmdReveal"] = ("Show in Explorer", "Arată în Explorer"),
+        ["ctxOpen"] = ("Open", "Deschide"), ["ctxEdit"] = ("Edit", "Editare"), ["ctxProps"] = ("Properties", "Proprietăți"),
+        ["ctxCopy"] = ("Copy to other panel", "Copiază în celălalt panou"), ["ctxMove"] = ("Move to other panel", "Mută în celălalt panou"),
+        ["ctxRename"] = ("Rename", "Redenumire"), ["ctxDelete"] = ("Delete", "Ștergere"), ["ctxNewFolder"] = ("New folder", "Folder nou"),
+        ["viewDetails"] = ("Details", "Detalii"), ["viewList"] = ("List", "Listă"), ["viewIcons"] = ("Large icons", "Pictograme mari"),
+        ["sortName"] = ("Sort by name", "Sortare după nume"), ["sortExt"] = ("Sort by extension", "Sortare după extensie"),
+        ["sortSize"] = ("Sort by size", "Sortare după mărime"), ["sortDate"] = ("Sort by date", "Sortare după dată"),
+        ["menuPreview"] = ("Preview pane", "Panou de previzualizare"),
+        ["menuBookmarks"] = ("Bookmarks", "Favorite"), ["bmAdd"] = ("Add current folder...", "Adaugă folderul curent..."),
+        ["bmManage"] = ("Manage bookmarks...", "Administrare favorite..."), ["bmNone"] = ("(no bookmarks)", "(niciun favorit)"),
+        ["bmAddTitle"] = ("Add bookmark", "Adăugare favorit"), ["bmAddPrompt"] = ("Bookmark name:", "Nume favorit:"),
+        ["bmExists"] = ("This folder is already in your bookmarks.", "Acest folder este deja în favorite."),
+        ["bmMissing"] = ("The folder no longer exists: {0}", "Folderul nu mai există: {0}"),
+        ["bmManageTitle"] = ("Manage bookmarks", "Administrare favorite"),
+        ["bmRename"] = ("Rename", "Redenumire"), ["bmRemove"] = ("Remove", "Șterge"),
+        ["bmUp"] = ("Move up", "Mută sus"), ["bmDown"] = ("Move down", "Mută jos"), ["bmClose"] = ("Close", "Închide"),
+        ["prevFolder"] = ("Folder", "Folder"), ["prevItems"] = ("{0} items", "{0} elemente"),
+        ["prevEmpty"] = ("(empty file)", "(fișier gol)"),
+        ["prevHex"] = ("binary file, hex dump of the first 1 KB", "fișier binar, dump hex pentru primul 1 KB"),
+        ["prevTruncated"] = ("showing first 64 KB", "se afișează primii 64 KB"), ["theme_blue"] = ("Classic Blue", "Albastru clasic"),
+
+        ["btnRename"] = ("F2 Rename", "F2 Redenumire"), ["btnView"] = ("F3 View", "F3 Vizualizare"),
+        ["btnEdit"] = ("F4 Edit", "F4 Editare"), ["btnCopy"] = ("F5 Copy", "F5 Copiere"),
+        ["btnMove"] = ("F6 Move", "F6 Mutare"), ["btnNewFolder"] = ("F7 New folder", "F7 Folder nou"),
+        ["btnDelete"] = ("F8 Delete", "F8 Ștergere"), ["btnExit"] = ("F10 Exit", "F10 Ieșire"),
+
+        ["sameFolder"] = ("Source and destination are the same folder.", "Sursa și destinația sunt același folder."),
+        ["items"] = ("{0} items", "{0} elemente"),
+        ["copyAsk"] = ("Copy {0}\nto {1} ?", "Copiezi {0}\nîn {1} ?"), ["moveAsk"] = ("Move {0}\nto {1} ?", "Muți {0}\nîn {1} ?"),
+        ["copyTitle"] = ("Copy", "Copiere"), ["moveTitle"] = ("Move", "Mutare"),
+        ["selfCopy"] = ("You cannot copy \"{0}\" into itself.", "Nu poți copia \"{0}\" în el însuși."),
+        ["selfMove"] = ("You cannot move \"{0}\" into itself.", "Nu poți muta \"{0}\" în el însuși."),
+        ["deleteAsk"] = ("Move {0} to the Recycle Bin?", "Muți {0} în Coșul de reciclare?"),
+        ["deleteTitle"] = ("Delete", "Ștergere"),
+        ["newFolderTitle"] = ("New folder", "Folder nou"), ["newFolderPrompt"] = ("Folder name:", "Numele folderului:"),
+        ["renameTitle"] = ("Rename", "Redenumire"), ["renamePrompt"] = ("New name:", "Nume nou:"),
+        ["zipTitle"] = ("Pack to zip", "Împachetare zip"),
+        ["zipPrompt"] = ("Archive name (created in the other panel):", "Nume arhivă (se creează în panoul celălalt):"),
+        ["zipExists"] = ("The archive already exists. Replace it?", "Arhiva există deja. O înlocuiesc?"),
+        ["zipDefault"] = ("archive", "arhiva"),
+        ["unzipNone"] = ("Select one or more .zip archives.", "Marchează una sau mai multe arhive .zip."),
+        ["unzipAsk"] = ("Unpack {0} archive(s) to {1} (one subfolder per archive)?", "Despachetez {0} arhivă(e) în {1} (câte un subfolder pentru fiecare)?"),
+        ["unzipTitle"] = ("Unpack", "Despachetare"),
+        ["menuConnect"] = ("Connect to server (FTP/SFTP)…", "Conectare la server (FTP/SFTP)…"), ["menuDisconnect"] = ("Disconnect", "Deconectare"),
+        ["connTitle"] = ("Connect to server", "Conectare la server"), ["connSaved"] = ("Saved connections", "Conexiuni salvate"),
+        ["connProtocol"] = ("Protocol", "Protocol"), ["connPort"] = ("Port", "Port"), ["connHost"] = ("Server", "Server"),
+        ["connUser"] = ("User", "Utilizator"), ["connPassword"] = ("Password (never saved)", "Parolă (nu se salvează)"),
+        ["connKey"] = ("SFTP private key file (optional)", "Fișier cheie privată SFTP (opțional)"),
+        ["connAcceptCert"] = ("Accept an untrusted FTPS certificate", "Acceptă un certificat FTPS nesigur"),
+        ["connSave"] = ("Save", "Salvează"), ["connConnect"] = ("Connect", "Conectare"),
+        ["hostKeyNew"] = ("The server {0} is not known yet.\n\nKey type: {1}\nFingerprint: {2}\n\nTrust this server and continue?", "Serverul {0} nu este cunoscut încă.\n\nTip cheie: {1}\nAmprentă: {2}\n\nAi încredere în acest server și continui?"),
+        ["hostKeyChanged"] = ("WARNING: the key of {0} has changed. Someone may be intercepting the connection. Connection refused.", "ATENȚIE: cheia serverului {0} s-a schimbat. Cineva ar putea intercepta conexiunea. Conexiune refuzată."),
+        ["xferConflict"] = ("{0} item(s) already exist at the destination.\n\nYes = overwrite, No = skip them, Cancel = stop.", "{0} element(e) există deja la destinație.\n\nDa = suprascrie, Nu = sari peste ele, Anulare = oprește."),
+        ["xferUpload"] = ("Uploading…", "Se încarcă…"), ["xferDownload"] = ("Downloading…", "Se descarcă…"),
+        ["xferDelete"] = ("Deleting…", "Se șterge…"), ["xferOpen"] = ("Fetching file…", "Se aduce fișierul…"),
+        ["deleteAskRemote"] = ("Permanently delete {0} from the server? This cannot be undone.", "Ștergi definitiv {0} de pe server? Nu se poate anula."),
+        ["remoteBoth"] = ("Copying directly between two servers is not supported. Download to a local folder first.", "Copierea directă între două servere nu e suportată. Descarcă mai întâi într-un folder local."),
+        ["remoteUnsupported"] = ("This command works only on local folders.", "Această comandă funcționează doar pe foldere locale."),
+        ["menuSync"] = ("Synchronize folders…", "Sincronizare foldere…"), ["syncTitle"] = ("Synchronize folders", "Sincronizare foldere"),
+        ["syncSubdirs"] = ("Include subfolders", "Include subfolderele"), ["syncCompare"] = ("Compare", "Compară"),
+        ["syncRun"] = ("Synchronize", "Sincronizează"), ["syncColFile"] = ("File", "Fișier"), ["syncColLeft"] = ("Left", "Stânga"),
+        ["syncColRight"] = ("Right", "Dreapta"), ["syncColAction"] = ("Copy", "Copiere"),
+        ["syncNothing"] = ("The folders are identical.", "Folderele sunt identice."),
+        ["syncCount"] = ("{0} of {1} differences selected, {2} identical. Click the arrow to change direction.", "{0} din {1} diferențe selectate, {2} identice. Apasă săgeata ca să schimbi direcția."),
+        ["syncAsk"] = ("Copy {0} file(s)? Nothing is ever deleted.", "Copiezi {0} fișier(e)? Nu se șterge nimic niciodată."),
+        ["ctxShell"] = ("More options (Windows menu)…", "Mai multe opțiuni (meniul Windows)…"),
+        ["close"] = ("Close", "Închide"), ["ok"] = ("OK", "OK"), ["cancel"] = ("Cancel", "Anulare"),
+
+        ["searchTitle"] = ("Search in {0}", "Căutare în {0}"),
+        ["lblMask"] = ("Name (e.g. *.pdf; *.txt):", "Nume (ex. *.pdf; *.txt):"),
+        ["lblText"] = ("Text in content (optional):", "Text în conținut (opțional):"),
+        ["btnSearch"] = ("Search", "Caută"), ["btnStop"] = ("Stop", "Stop"),
+        ["searching"] = ("Searching...", "Se caută..."), ["foundProgress"] = ("{0} found...", "{0} găsite..."),
+        ["searchDone"] = ("Done: {0} found.", "Gata: {0} găsite."), ["searchStopped"] = ("Stopped: {0} found.", "Oprit: {0} găsite."),
+
+        ["mrTitle"] = ("Multi-rename", "Redenumire în masă"),
+        ["mrNameMask"] = ("Name mask ([N] name, [C] counter):", "Mască nume ([N] nume, [C] contor):"),
+        ["mrExtMask"] = ("Extension mask ([E]):", "Mască extensie ([E]):"),
+        ["mrFind"] = ("Find:", "Caută:"), ["mrRepl"] = ("Replace with:", "Înlocuiește cu:"),
+        ["mrStart"] = ("Counter start:", "Contor de la:"), ["mrDigits"] = ("Counter digits:", "Număr cifre contor:"),
+        ["mrApply"] = ("Rename", "Redenumește"),
+        ["mrInvalid"] = ("invalid name", "nume invalid"), ["mrDup"] = ("duplicate name", "nume duplicat"),
+        ["mrExists"] = ("already exists", "există deja"),
+    };
+}
