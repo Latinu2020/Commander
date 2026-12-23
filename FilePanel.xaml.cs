@@ -469,8 +469,40 @@ public partial class FilePanel : UserControl
         FilterBox.SelectAll();
     }
 
+    public bool ShowHidden { get; private set; } = true;
+
+    public void SetShowHidden(bool show)
+    {
+        if (show == ShowHidden) return;
+        ShowHidden = show;
+        ApplySort(Current is { IsParent: false } c ? c.FileName : null);
+    }
+
+    /// <summary>Selectează/deselectează fișierele care se potrivesc cu masca (ex. *.jpg;*.png).</summary>
+    public void SelectMask(string masks, bool select)
+    {
+        var rx = masks.Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(m => new Regex("^" + Regex.Escape(m).Replace("\\*", ".*").Replace("\\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToList();
+        if (rx.Count == 0) return;
+        foreach (var i in Items.Where(i => !i.IsDir && rx.Any(r => r.IsMatch(i.FileName))))
+        {
+            if (select) { if (!List.SelectedItems.Contains(i)) List.SelectedItems.Add(i); }
+            else List.SelectedItems.Remove(i);
+        }
+    }
+
+    public void InvertSelection()
+    {
+        foreach (var i in Items)
+        {
+            if (List.SelectedItems.Contains(i)) List.SelectedItems.Remove(i);
+            else List.SelectedItems.Add(i);
+        }
+    }
+
     private bool Matches(FileItem i)
     {
+        if (!ShowHidden && i.IsHidden && !i.IsParent) return false;
         if (_filter.Length == 0 || i.IsParent) return true;
         return _filterRx != null ? _filterRx.IsMatch(i.FileName) : i.FileName.Contains(_filter, StringComparison.OrdinalIgnoreCase);
     }

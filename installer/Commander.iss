@@ -1,7 +1,7 @@
 ; Inno Setup script for Commander.
 ; Build:  ISCC.exe installer\Commander.iss   (after: dotnet publish ... -o dist\app)
 #define AppName "Commander"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 #define AppExe "Commander.exe"
 
 [Setup]

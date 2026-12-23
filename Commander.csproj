@@ -9,7 +9,7 @@
     <RootNamespace>Commander</RootNamespace>
     <TieredPGO>true</TieredPGO>
     <ApplicationIcon>Commander.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Product>Commander</Product>
     <Company>Commander</Company>
     <Description>Two-pane file manager</Description>

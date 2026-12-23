@@ -7,6 +7,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -25,6 +26,17 @@
                 <Separator/>
                 <MenuItem x:Name="MenuCompare" InputGestureText="Ctrl+Shift+D" Click="Compare_Click"/>
                 <MenuItem x:Name="MenuSync" InputGestureText="Ctrl+Shift+S" Click="Sync_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuSelectMask" InputGestureText="Num +" Click="SelectMask_Click"/>
+                <MenuItem x:Name="MenuDeselectMask" InputGestureText="Num -" Click="DeselectMask_Click"/>
+                <MenuItem x:Name="MenuInvert" InputGestureText="Num *" Click="Invert_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuToggleHidden" InputGestureText="Ctrl+Shift+H" Click="ToggleHidden_Click"/>
+                <MenuItem x:Name="MenuChecksum" InputGestureText="Ctrl+Shift+K" Click="Checksum_Click"/>
+                <MenuItem x:Name="MenuUndoRename" InputGestureText="Ctrl+Z" Click="UndoRename_Click"/>
+                <MenuItem x:Name="MenuSwap" InputGestureText="Ctrl+U" Click="Swap_Click"/>
+                <MenuItem x:Name="MenuEqual" Click="Equal_Click"/>
+                <MenuItem x:Name="MenuPalette" InputGestureText="Ctrl+Shift+P" Click="Palette_Click"/>
                 <Separator/>
                 <MenuItem x:Name="MenuFolderSizes" InputGestureText="Space" Click="FolderSizes_Click"/>
                 <MenuItem x:Name="MenuCopyPath" InputGestureText="Ctrl+Shift+C" Click="CopyPath_Click"/>
@@ -45,6 +57,7 @@
                 <MenuItem x:Name="SortDate" Tag="Date" Click="Sort_Click"/>
                 <Separator/>
                 <MenuItem x:Name="MenuPreview" IsCheckable="True" InputGestureText="Ctrl+Q" Click="Preview_Click"/>
+                <MenuItem x:Name="MenuShowHidden" IsCheckable="True" IsChecked="True" InputGestureText="Ctrl+H" Click="ShowHidden_Click"/>
             </MenuItem>
             <MenuItem x:Name="MenuGo">
                 <MenuItem x:Name="GoBack" InputGestureText="Alt+Left" Click="GoBack_Click"/>
@@ -68,7 +81,12 @@
             </MenuItem>
         </Menu>
 
-        <Grid Grid.Row="1" Margin="3">
+        <Border x:Name="ToolbarHost" Grid.Row="1" Padding="5,3" BorderThickness="0,1,0,1"
+                Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource Line}">
+            <StackPanel x:Name="Toolbar" Orientation="Horizontal"/>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition x:Name="SplitCol" Width="0"/>
@@ -88,7 +106,7 @@
             <local:PreviewPane x:Name="Preview" Grid.Column="2" Visibility="Collapsed"/>
         </Grid>
 
-        <UniformGrid Grid.Row="2" Rows="1" Margin="3,0,3,3">
+        <UniformGrid Grid.Row="3" Rows="1" Margin="3,0,3,3">
             <Button x:Name="BtnRename" Focusable="False" Margin="1" Padding="0,5" Click="Rename_Click"/>
             <Button x:Name="BtnView" Focusable="False" Margin="1" Padding="0,5" Click="View_Click"/>
             <Button x:Name="BtnEdit" Focusable="False" Margin="1" Padding="0,5" Click="Edit_Click"/>

@@ -64,6 +64,7 @@ public partial class MainWindow : Window
             if (lines.Length >= 6) RightPanel.SetViewMode(lines[5]);
             if (lines.Length >= 7 && lines[6] == "1") SetPreview(true);
             if (lines.Length >= 9) { lt = lines[7]; rt = lines[8]; }
+            if (lines.Length >= 10 && lines[9] == "0") { MenuShowHidden.IsChecked = false; LeftPanel.SetShowHidden(false); RightPanel.SetShowHidden(false); }
         }
         catch { /* prima pornire */ }
 
@@ -83,9 +84,15 @@ public partial class MainWindow : Window
         MenuMultiRename.Header = Loc.T("menuMultiRename"); MenuPack.Header = Loc.T("menuPack");
         MenuUnpack.Header = Loc.T("menuUnpack"); MenuCompare.Header = Loc.T("menuCompare"); MenuLang.Header = Loc.T("menuLang"); MenuTheme.Header = Loc.T("menuTheme");
         foreach (MenuItem mi in MenuTheme.Items) { mi.Header = Loc.T("theme_" + mi.Tag); mi.IsChecked = (string)mi.Tag == Theme.Current; }
-        BtnRename.Content = Loc.T("btnRename"); BtnView.Content = Loc.T("btnView"); BtnEdit.Content = Loc.T("btnEdit");
-        BtnCopy.Content = Loc.T("btnCopy"); BtnMove.Content = Loc.T("btnMove"); BtnNewFolder.Content = Loc.T("btnNewFolder");
-        BtnDelete.Content = Loc.T("btnDelete"); BtnExit.Content = Loc.T("btnExit");
+        BtnRename.Content = IconText("\uE8AC", Loc.T("btnRename")); BtnView.Content = IconText("\uE7B3", Loc.T("btnView"));
+        BtnEdit.Content = IconText("\uE70F", Loc.T("btnEdit")); BtnCopy.Content = IconText("\uE8C8", Loc.T("btnCopy"));
+        BtnMove.Content = IconText("\uE8DE", Loc.T("btnMove")); BtnNewFolder.Content = IconText("\uE8F4", Loc.T("btnNewFolder"));
+        BtnDelete.Content = IconText("\uE74D", Loc.T("btnDelete")); BtnExit.Content = IconText("\uE7E8", Loc.T("btnExit"));
+        MenuSelectMask.Header = Loc.T("cmdSelectMask"); MenuDeselectMask.Header = Loc.T("cmdDeselectMask"); MenuInvert.Header = Loc.T("cmdInvert");
+        MenuToggleHidden.Header = Loc.T("cmdToggleHidden"); MenuChecksum.Header = Loc.T("cmdChecksum"); MenuUndoRename.Header = Loc.T("cmdUndoRename");
+        MenuSwap.Header = Loc.T("cmdSwap"); MenuEqual.Header = Loc.T("cmdEqual"); MenuPalette.Header = Loc.T("cmdPalette");
+        MenuShowHidden.Header = Loc.T("cmdShowHidden");
+        BuildToolbar();
         MenuView.Header = Loc.T("menuView");
         ViewDetails.Header = Loc.T("viewDetails"); ViewList.Header = Loc.T("viewList"); ViewIcons.Header = Loc.T("viewIcons");
         SortName.Header = Loc.T("sortName"); SortExt.Header = Loc.T("sortExt"); SortSize.Header = Loc.T("sortSize"); SortDate.Header = Loc.T("sortDate");
@@ -113,7 +120,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
-            File.WriteAllLines(StateFile, new[] { LeftPanel.CurrentPath, RightPanel.CurrentPath, Loc.Lang, Theme.Current, LeftPanel.ViewMode, RightPanel.ViewMode, MenuPreview.IsChecked ? "1" : "0", LeftPanel.GetTabsState(), RightPanel.GetTabsState() });
+            File.WriteAllLines(StateFile, new[] { LeftPanel.CurrentPath, RightPanel.CurrentPath, Loc.Lang, Theme.Current, LeftPanel.ViewMode, RightPanel.ViewMode, MenuPreview.IsChecked ? "1" : "0", LeftPanel.GetTabsState(), RightPanel.GetTabsState(), MenuShowHidden.IsChecked ? "1" : "0" });
         }
         catch { }
     }
@@ -155,7 +162,18 @@ public partial class MainWindow : Window
             if (key == Key.Tab) { _active.CycleTab(-1); e.Handled = true; return; }
             if (key == Key.C && !inText) { DoCopyPath(); e.Handled = true; return; }
             if (key == Key.S) { Sync_Click(this, e); e.Handled = true; return; }
+            if (key == Key.P) { DoPalette(); e.Handled = true; return; }
+            if (key == Key.H) { DoToggleHidden(); e.Handled = true; return; }
+            if (key == Key.K) { DoChecksum(); e.Handled = true; return; }
         }
+        if (!inText && mods == ModifierKeys.None && key is Key.Add or Key.Subtract or Key.Multiply)
+        {
+            if (key == Key.Multiply) _active.InvertSelection(); else DoMask(key == Key.Add);
+            e.Handled = true; return;
+        }
+        if (mods == ModifierKeys.Control && !inText && key == Key.Z) { DoUndoRename(); e.Handled = true; return; }
+        if (mods == ModifierKeys.Control && key == Key.U) { DoSwap(); e.Handled = true; return; }
+        if (mods == ModifierKeys.Control && key == Key.H) { MenuShowHidden.IsChecked = !MenuShowHidden.IsChecked; ShowHidden_Click(this, e); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key == Key.M) { DoMultiRename(); e.Handled = true; return; }
         if (mods == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.D) { DoCompare(); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key == Key.D) { DoAddBookmark(); e.Handled = true; return; }
@@ -528,6 +546,186 @@ public partial class MainWindow : Window
         _active.FocusList();
     }
 
+    // ---------- bară de iconițe, paletă, selecții, ascunse, sumă de control ----------
+
+    private static readonly System.Windows.Media.FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    private static object IconText(string glyph, string text)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        sp.Children.Add(new TextBlock { Text = glyph, FontFamily = IconFont, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        return sp;
+    }
+
+    private void BuildToolbar()
+    {
+        Toolbar.Children.Clear();
+        void B(string glyph, string tip, Action act, string gesture = "")
+        {
+            var b = new Button { Content = glyph, Style = (Style)FindResource("IconButton"), ToolTip = gesture == "" ? tip : $"{tip}  ({gesture})" };
+            b.Click += (_, _) => { act(); };
+            Toolbar.Children.Add(b);
+        }
+        void S()
+        {
+            var sep = new Border { Width = 1, Margin = new Thickness(6, 5, 6, 5) };
+            sep.SetResourceReference(Border.BackgroundProperty, "Line");
+            Toolbar.Children.Add(sep);
+        }
+        B("\uE72B", Loc.T("goBack"), () => _active.GoBack(), "Alt+←");
+        B("\uE72A", Loc.T("goForward"), () => _active.GoForward(), "Alt+→");
+        B("\uE74A", Loc.T("goUp"), () => _active.GoUp(), "Alt+↑");
+        B("\uE72C", Loc.T("menuRefresh"), () => { LeftPanel.Refresh(); RightPanel.Refresh(); }, "Ctrl+R");
+        B("\uE710", Loc.T("tabNew"), () => _active.NewTab(), "Ctrl+T");
+        S();
+        B("\uE8C8", Loc.T("ctxCopy"), () => DoCopyMove(false), "F5");
+        B("\uE8DE", Loc.T("ctxMove"), () => DoCopyMove(true), "F6");
+        B("\uE8F4", Loc.T("ctxNewFolder"), DoNewFolder, "F7");
+        B("\uE74D", Loc.T("ctxDelete"), DoDelete, "F8");
+        B("\uE8AC", Loc.T("ctxRename"), DoRename, "F2");
+        B("\uE8D2", Loc.T("menuMultiRename"), DoMultiRename, "Ctrl+M");
+        S();
+        B("\uE721", Loc.T("menuSearch"), DoSearch, "Alt+F7");
+        B("\uE71C", Loc.T("goFilter"), () => _active.ShowFilter(), "Ctrl+F");
+        B("\uE895", Loc.T("menuSync"), () => Sync_Click(this, new RoutedEventArgs()), "Ctrl+Shift+S");
+        B("\uE8AB", Loc.T("menuCompare"), DoCompare, "Ctrl+Shift+D");
+        S();
+        B("\uF012", Loc.T("menuPack"), DoPack, "Alt+F5");
+        B("\uE7B8", Loc.T("menuUnpack"), DoUnpack, "Alt+F9");
+        B("\uE8D7", Loc.T("cmdChecksum"), DoChecksum, "Ctrl+Shift+K");
+        B("\uE7B3", Loc.T("tipHidden"), DoToggleHidden, "Ctrl+Shift+H");
+        S();
+        B("\uE774", Loc.T("menuConnect"), DoConnect, "Ctrl+N");
+        B("\uE756", Loc.T("cmdTerminal"), DoTerminal);
+        B("\uE734", Loc.T("menuBookmarks"), DoAddBookmark, "Ctrl+D");
+        S();
+        B("\uE8FD", Loc.T("menuView"), CycleView, "Ctrl+1/2/3");
+        B("\uE89F", Loc.T("menuPreview"), () => SetPreview(Preview.Visibility != Visibility.Visible), "Ctrl+Q");
+        B("\u21C6", Loc.T("cmdSwap"), DoSwap, "Ctrl+U");
+        B("\uE765", Loc.T("cmdPalette"), DoPalette, "Ctrl+Shift+P");
+    }
+
+    private void CycleView()
+    {
+        _active.SetViewMode(_active.ViewMode == "details" ? "list" : _active.ViewMode == "list" ? "icons" : "details");
+        UpdateViewMenu();
+    }
+
+    private List<PaletteCmd> AllCommands()
+    {
+        var l = new List<PaletteCmd>();
+        void C(string key, string gesture, Action a) => l.Add(new PaletteCmd(Loc.T(key), gesture, a));
+        C("ctxCopy", "F5", () => DoCopyMove(false)); C("ctxMove", "F6", () => DoCopyMove(true));
+        C("ctxRename", "F2", DoRename); C("ctxDelete", "F8", DoDelete); C("ctxNewFolder", "F7", DoNewFolder);
+        C("menuMultiRename", "Ctrl+M", DoMultiRename); C("cmdUndoRename", "Ctrl+Z", DoUndoRename);
+        C("menuSearch", "Alt+F7", DoSearch); C("menuPack", "Alt+F5", DoPack); C("menuUnpack", "Alt+F9", DoUnpack);
+        C("menuCompare", "Ctrl+Shift+D", DoCompare); C("menuSync", "Ctrl+Shift+S", () => Sync_Click(this, new RoutedEventArgs()));
+        C("cmdSelectMask", "Num +", () => DoMask(true)); C("cmdDeselectMask", "Num -", () => DoMask(false)); C("cmdInvert", "Num *", () => _active.InvertSelection());
+        C("cmdToggleHidden", "Ctrl+Shift+H", DoToggleHidden);
+        C("cmdShowHidden", "Ctrl+H", () => { MenuShowHidden.IsChecked = !MenuShowHidden.IsChecked; ShowHidden_Click(this, new RoutedEventArgs()); });
+        C("cmdChecksum", "Ctrl+Shift+K", DoChecksum); C("cmdSwap", "Ctrl+U", DoSwap); C("cmdEqual", "", DoEqual);
+        C("cmdFolderSizes", "Space", () => _active.CalcFolderSizes(true)); C("cmdCopyPath", "Ctrl+Shift+C", DoCopyPath);
+        C("cmdReveal", "", DoReveal); C("cmdTerminal", "", DoTerminal); C("ctxProps", "", DoProperties); C("ctxShell", "Shift+F10", () => DoShellMenu(false));
+        C("menuConnect", "Ctrl+N", DoConnect); C("menuDisconnect", "", () => _active.Disconnect());
+        C("goBack", "Alt+←", () => _active.GoBack()); C("goForward", "Alt+→", () => _active.GoForward()); C("goUp", "Alt+↑", () => _active.GoUp());
+        C("goFilter", "Ctrl+F", () => _active.ShowFilter());
+        C("tabNew", "Ctrl+T", () => _active.NewTab()); C("tabClose", "Ctrl+W", () => _active.CloseCurrentTab());
+        C("viewDetails", "Ctrl+1", () => { _active.SetViewMode("details"); UpdateViewMenu(); });
+        C("viewList", "Ctrl+2", () => { _active.SetViewMode("list"); UpdateViewMenu(); });
+        C("viewIcons", "Ctrl+3", () => { _active.SetViewMode("icons"); UpdateViewMenu(); });
+        C("menuPreview", "Ctrl+Q", () => SetPreview(Preview.Visibility != Visibility.Visible));
+        C("menuRefresh", "Ctrl+R", () => { LeftPanel.Refresh(); RightPanel.Refresh(); });
+        foreach (var id in Theme.Ids)
+        {
+            string tid = id;
+            l.Add(new PaletteCmd(Loc.T("menuTheme") + ": " + Loc.T("theme_" + tid), "", () => { Theme.Apply(tid); ApplyLanguage(); }));
+        }
+        l.Add(new PaletteCmd(Loc.T("menuLang") + ": English", "", () => LangEn_Click(this, new RoutedEventArgs())));
+        l.Add(new PaletteCmd(Loc.T("menuLang") + ": Română", "", () => LangRo_Click(this, new RoutedEventArgs())));
+        return l;
+    }
+
+    private void DoPalette() => new CommandPalette(this, AllCommands()).Show();
+
+    private void DoMask(bool select)
+    {
+        string? m = InputDialog.Show(this, Loc.T("maskTitle"), Loc.T("maskPrompt"), "*.*");
+        if (string.IsNullOrWhiteSpace(m)) return;
+        _active.SelectMask(m == "*.*" ? "*" : m, select);
+    }
+
+    private void SelectMask_Click(object s, RoutedEventArgs e) => DoMask(true);
+    private void DeselectMask_Click(object s, RoutedEventArgs e) => DoMask(false);
+    private void Invert_Click(object s, RoutedEventArgs e) => _active.InvertSelection();
+    private void ToggleHidden_Click(object s, RoutedEventArgs e) => DoToggleHidden();
+    private void Checksum_Click(object s, RoutedEventArgs e) => DoChecksum();
+    private void UndoRename_Click(object s, RoutedEventArgs e) => DoUndoRename();
+    private void Swap_Click(object s, RoutedEventArgs e) => DoSwap();
+    private void Equal_Click(object s, RoutedEventArgs e) => DoEqual();
+    private void Palette_Click(object s, RoutedEventArgs e) => DoPalette();
+
+    private void ShowHidden_Click(object s, RoutedEventArgs e)
+    {
+        LeftPanel.SetShowHidden(MenuShowHidden.IsChecked); RightPanel.SetShowHidden(MenuShowHidden.IsChecked);
+        _active.FocusList();
+    }
+
+    /// <summary>Pune sau scoate atributul Hidden pe selecție (fișiere și foldere). Dacă toate sunt deja ascunse, le arată.</summary>
+    private void DoToggleHidden()
+    {
+        if (LocalOnly(false)) return;
+        var sel = _active.GetSelectedItems();
+        if (sel.Count == 0 && _active.Current is { IsParent: false } c) sel = new List<FileItem> { c };
+        if (sel.Count == 0) return;
+        try
+        {
+            bool unhide = sel.All(i => (File.GetAttributes(i.FullName) & FileAttributes.Hidden) != 0);
+            foreach (var it in sel)
+            {
+                var a = File.GetAttributes(it.FullName);
+                File.SetAttributes(it.FullName, unhide ? a & ~FileAttributes.Hidden : a | FileAttributes.Hidden);
+            }
+        }
+        catch (Exception ex) { Error(ex); }
+        LeftPanel.Refresh(); RightPanel.Refresh();
+        _active.FocusList();
+    }
+
+    private void DoChecksum()
+    {
+        if (LocalOnly(false)) return;
+        var sel = _active.GetSelectedItems();
+        if (sel.Count == 0 && _active.Current is { IsParent: false } c) sel = new List<FileItem> { c };
+        new ChecksumWindow(this, sel).ShowDialog();
+        _active.FocusList();
+    }
+
+    private void DoUndoRename()
+    {
+        if (RenameBatch.Last.Count == 0) { MessageBox.Show(this, Loc.T("mrUndoNone"), "Commander"); return; }
+        if (MessageBox.Show(this, Loc.F("mrUndoAsk", RenameBatch.Last.Count), "Commander", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        RenameBatch.UndoLast(out var errors);
+        if (errors.Count > 0) MessageBox.Show(this, string.Join("\n", errors.Take(6)), "Commander", MessageBoxButton.OK, MessageBoxImage.Warning);
+        LeftPanel.Refresh(); RightPanel.Refresh();
+        _active.FocusList();
+    }
+
+    private void DoSwap()
+    {
+        if (LeftPanel.IsRemote || RightPanel.IsRemote) { MessageBox.Show(this, Loc.T("remoteUnsupported"), "Commander"); return; }
+        string l = LeftPanel.CurrentPath, r = RightPanel.CurrentPath;
+        LeftPanel.Navigate(r); RightPanel.Navigate(l);
+        _active.FocusList();
+    }
+
+    private void DoEqual()
+    {
+        if (LocalOnly(true)) return;
+        Other.Navigate(_active.CurrentPath);
+        _active.FocusList();
+    }
+
     // ---------- conexiuni FTP / SFTP ----------
 
     private bool LocalOnly(bool needOtherLocal)
@@ -686,6 +884,7 @@ public partial class MainWindow : Window
         m.Items.Add(Mi("cmdReveal", DoReveal));
         m.Items.Add(Mi("cmdTerminal", DoTerminal));
         m.Items.Add(new Separator());
+        m.Items.Add(Mi("ctxHide", DoToggleHidden, "Ctrl+Shift+H"));
         m.Items.Add(Mi("ctxProps", DoProperties));
         m.Items.Add(Mi("ctxShell", () => DoShellMenu(false), "Shift+F10"));
         return m;

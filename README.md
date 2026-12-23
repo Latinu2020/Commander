@@ -5,8 +5,10 @@ Two-pane file manager for Windows (C# / WPF, .NET 8), inspired by Total Commande
 - Tabs, history, quick filter, folder sizes, drag & drop
 - FTP / FTPS / SFTP panels, folder synchronization, multi-rename, search, zip
 - Preview pane, bookmarks, views (details/list/icons)
-- 7 themes (Light, Dark, Nord, Tokyo Night, Mac Light/Dark, Blue), English and Romanian UI
+- 8 themes (Light, Dark, Nord, Nord Night, Tokyo Night, Mac Light/Dark, Blue), English and Romanian UI
 - Full Windows context menu (Shift+F10)
+- Icon toolbar, command palette (Ctrl+Shift+P), advanced multi-rename (masks, regex, counter, case, diacritics, undo)
+- Hide/unhide (Hidden attribute), show/hide hidden files, select by mask, checksums, swap panels
 
 ## Build
 ```

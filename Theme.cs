@@ -19,6 +19,8 @@ public static class Theme
                        "#094771", "#FFFFFF", "#37373D", "#2A2D2E", "#3A3A3D", "#4A4A50", "#252526"),
         ["nord"] = new(true, "#2E3440", "#3B4252", "#D8DEE9", "#8A93A6", "#4C566A", "#88C0D0",
                        "#4C566A", "#ECEFF4", "#434C5E", "#3B4252", "#434C5E", "#4C566A", "#3B4252"),
+        ["nordnight"] = new(true, "#242933", "#2B313C", "#E5E9F0", "#7B88A1", "#3B4252", "#88C0D0",
+                            "#394457", "#ECEFF4", "#2F3644", "#2E3440", "#2E3440", "#3B4252", "#1F232C"),
         ["tokyo"] = new(true, "#1A1B26", "#16161E", "#C0CAF5", "#565F89", "#292E42", "#7AA2F7",
                         "#33467C", "#FFFFFF", "#292E42", "#1F2335", "#24283B", "#2F344D", "#16161E"),
         ["maclight"] = new(false, "#FFFFFF", "#F2F2F4", "#1D1D1F", "#86868B", "#D2D2D7", "#007AFF",
@@ -29,7 +31,7 @@ public static class Theme
                        "#4FD1D9", "#000000", "#2B3FA8", "#1A2FA0", "#1A2FA0", "#2B40B8", "#08135A"),
     };
 
-    public static readonly string[] Ids = { "light", "dark", "nord", "tokyo", "maclight", "macdark", "blue" };
+    public static readonly string[] Ids = { "light", "dark", "nord", "nordnight", "tokyo", "maclight", "macdark", "blue" };
     public static string Current { get; private set; } = "light";
     public static event Action? Changed;
 
