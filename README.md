@@ -15,4 +15,6 @@ Two-pane file manager for Windows (C# / WPF, .NET 8), inspired by Total Commande
 dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/app
 ```
+Transfer self-check (exit code 0 = OK): `dotnet run --project tests/RemoteOpsCheck`.
+
 Installer: Inno Setup 6, `ISCC.exe installer\Commander.iss`.
