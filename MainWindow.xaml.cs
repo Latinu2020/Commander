@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         RightPanel.PanelActivated += (s, _) => SetActive((FilePanel)s!);
     }
 
+    private void RefreshBoth() { LeftPanel.Refresh(); RightPanel.Refresh(); }
+
     private FilePanel Other => _active == LeftPanel ? RightPanel : LeftPanel;
 
     private void SetActive(FilePanel p)
@@ -59,7 +61,6 @@ public partial class MainWindow : Window
         {
             var lines = File.ReadAllLines(StateFile);
             if (lines.Length >= 2) { l = lines[0]; r = lines[1]; }
-            if (lines.Length >= 3) Loc.SetLanguage(lines[2]);
             if (lines.Length >= 5) LeftPanel.SetViewMode(lines[4]);
             if (lines.Length >= 6) RightPanel.SetViewMode(lines[5]);
             if (lines.Length >= 7 && lines[6] == "1") SetPreview(true);
@@ -117,7 +118,6 @@ public partial class MainWindow : Window
 
     private void LangEn_Click(object s, RoutedEventArgs e) { Loc.SetLanguage("en"); ApplyLanguage(); }
     private void LangRo_Click(object s, RoutedEventArgs e) { Loc.SetLanguage("ro"); ApplyLanguage(); }
-
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -178,7 +178,7 @@ public partial class MainWindow : Window
         {
             if (key == Key.Tab) { _active.CycleTab(-1); e.Handled = true; return; }
             if (key == Key.C && !inText) { DoCopyPath(); e.Handled = true; return; }
-            if (key == Key.S) { Sync_Click(this, e); e.Handled = true; return; }
+            if (key == Key.S) { DoSync(); e.Handled = true; return; }
             if (key == Key.P) { DoPalette(); e.Handled = true; return; }
             if (key == Key.H) { DoToggleHidden(); e.Handled = true; return; }
             if (key == Key.K) { DoChecksum(); e.Handled = true; return; }
@@ -190,15 +190,15 @@ public partial class MainWindow : Window
         }
         if (mods == ModifierKeys.Control && !inText && key == Key.Z) { DoUndoRename(); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key == Key.U) { DoSwap(); e.Handled = true; return; }
-        if (mods == ModifierKeys.Control && key == Key.H) { MenuShowHidden.IsChecked = !MenuShowHidden.IsChecked; ShowHidden_Click(this, e); e.Handled = true; return; }
+        if (mods == ModifierKeys.Control && key == Key.H) { ToggleShowHidden(); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key == Key.M) { DoMultiRename(); e.Handled = true; return; }
         if (mods == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.D) { DoCompare(); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key == Key.D) { DoAddBookmark(); e.Handled = true; return; }
-        if (mods == ModifierKeys.Control && key == Key.Q) { SetPreview(Preview.Visibility != Visibility.Visible); e.Handled = true; return; }
+        if (mods == ModifierKeys.Control && key == Key.Q) { TogglePreview(); e.Handled = true; return; }
         if (mods == ModifierKeys.Control && key is Key.D1 or Key.D2 or Key.D3 or Key.NumPad1 or Key.NumPad2 or Key.NumPad3)
         {
-            _active.SetViewMode(key is Key.D1 or Key.NumPad1 ? "details" : key is Key.D2 or Key.NumPad2 ? "list" : "icons");
-            UpdateViewMenu(); e.Handled = true; return;
+            SetView(key is Key.D1 or Key.NumPad1 ? "details" : key is Key.D2 or Key.NumPad2 ? "list" : "icons");
+            e.Handled = true; return;
         }
         switch (key)
         {
@@ -232,7 +232,7 @@ public partial class MainWindow : Window
     private void RefreshAll()
     {
         LeftPanel.ReloadDrives(); RightPanel.ReloadDrives();
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
     }
     private void Search_Click(object s, RoutedEventArgs e) => DoSearch();
     private void MultiRename_Click(object s, RoutedEventArgs e) => DoMultiRename();
@@ -260,7 +260,7 @@ public partial class MainWindow : Window
         var sel = _active.GetSelectedItems();
         if (sel.Count == 0) return;
         new MultiRenameWindow(this, sel).ShowDialog();
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
@@ -352,6 +352,13 @@ public partial class MainWindow : Window
         catch (Exception ex) { Error(ex); }
     }
 
+    private static string Describe(List<FileItem> sel) =>
+        sel.Count == 1 ? $"\"{sel[0].FileName}\"" : Loc.F("items", sel.Count);
+
+    private bool ConfirmTransfer(List<FileItem> sel, FilePanel dst, bool move) =>
+        MessageBox.Show(this, Loc.F(move ? "moveAsk" : "copyAsk", Describe(sel), dst.CurrentPath), Loc.T(move ? "moveTitle" : "copyTitle"),
+            MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+
     private void DoCopyMove(bool move)
     {
         var src = _active; var dst = Other;
@@ -364,9 +371,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        string what = sel.Count == 1 ? $"\"{sel[0].FileName}\"" : Loc.F("items", sel.Count);
-        if (MessageBox.Show(this, Loc.F(move ? "moveAsk" : "copyAsk", what, dst.CurrentPath), Loc.T(move ? "moveTitle" : "copyTitle"),
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!ConfirmTransfer(sel, dst, move)) return;
 
         if (Transfer(sel.Select(i => i.FullName).ToList(), dst.CurrentPath, move)) src.MarkAll(false);
         src.Refresh(); dst.Refresh();
@@ -415,7 +420,7 @@ public partial class MainWindow : Window
         {
             if (panel is { Remote: { } rfs }) RemoteOps.Upload(this, rfs, a.Paths, a.TargetDir);
             else Transfer(a.Paths, a.TargetDir, a.Move);
-            LeftPanel.Refresh(); RightPanel.Refresh();
+            RefreshBoth();
         });
     }
 
@@ -423,7 +428,7 @@ public partial class MainWindow : Window
     {
         var sel = _active.GetSelectedItems();
         if (sel.Count == 0) return;
-        string what = sel.Count == 1 ? $"\"{sel[0].FileName}\"" : Loc.F("items", sel.Count);
+        string what = Describe(sel);
         if (_active.Remote is { } rfs)
         {
             if (MessageBox.Show(this, Loc.F("deleteAskRemote", what), Loc.T("deleteTitle"),
@@ -434,6 +439,12 @@ public partial class MainWindow : Window
         }
         if (MessageBox.Show(this, Loc.F("deleteAsk", what), Loc.T("deleteTitle"),
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        Recycle(sel);
+        RefreshBoth();
+    }
+
+    private void Recycle(List<FileItem> sel)
+    {
         try
         {
             foreach (var it in sel)
@@ -444,7 +455,6 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Error(ex); }
-        LeftPanel.Refresh(); RightPanel.Refresh();
     }
 
     private void DoNewFolder()
@@ -509,7 +519,7 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex) { Error(ex); }
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
@@ -545,10 +555,11 @@ public partial class MainWindow : Window
 
     // ---------- vizualizare, previzualizare, favorite ----------
 
+    private void SetView(string mode) { _active.SetViewMode(mode); UpdateViewMenu(); }
+
     private void ViewMode_Click(object s, RoutedEventArgs e)
     {
-        _active.SetViewMode((string)((MenuItem)s).Tag);
-        UpdateViewMenu();
+        SetView((string)((MenuItem)s).Tag);
         _active.FocusList();
     }
 
@@ -566,6 +577,8 @@ public partial class MainWindow : Window
     }
 
     private void Preview_Click(object s, RoutedEventArgs e) => SetPreview(MenuPreview.IsChecked);
+
+    private void TogglePreview() => SetPreview(Preview.Visibility != Visibility.Visible);
 
     private void SetPreview(bool on)
     {
@@ -598,8 +611,7 @@ public partial class MainWindow : Window
         foreach (var bm in Bookmarks.Items)
         {
             var mi = new MenuItem { Header = bm.Name.Replace("_", "__"), ToolTip = bm.Path };
-            string path = bm.Path;
-            mi.Click += (_, _) => GoBookmark(path);
+            mi.Click += (_, _) => GoBookmark(bm.Path);
             MenuBookmarks.Items.Add(mi);
         }
     }
@@ -656,7 +668,7 @@ public partial class MainWindow : Window
         void B(string glyph, string tip, Action act, string gesture = "")
         {
             var b = new Button { Content = glyph, Style = (Style)FindResource("IconButton"), ToolTip = gesture == "" ? tip : $"{tip}  ({gesture})" };
-            b.Click += (_, _) => { act(); };
+            b.Click += (_, _) => act();
             Toolbar.Children.Add(b);
         }
         void S()
@@ -680,7 +692,7 @@ public partial class MainWindow : Window
         S();
         B("\uE721", Loc.T("menuSearch"), DoSearch, "Alt+F7");
         B("\uE71C", Loc.T("goFilter"), () => _active.ShowFilter(), "Ctrl+F");
-        B("\uE895", Loc.T("menuSync"), () => Sync_Click(this, new RoutedEventArgs()), "Ctrl+Shift+S");
+        B("\uE895", Loc.T("menuSync"), DoSync, "Ctrl+Shift+S");
         B("\uE8AB", Loc.T("menuCompare"), DoCompare, "Ctrl+Shift+D");
         S();
         B("\uF012", Loc.T("menuPack"), DoPack, "Alt+F5");
@@ -693,17 +705,14 @@ public partial class MainWindow : Window
         B("\uE734", Loc.T("menuBookmarks"), DoAddBookmark, "Ctrl+D");
         S();
         B("\uE8FD", Loc.T("menuView"), CycleView, "Ctrl+1/2/3");
-        B("\uE89F", Loc.T("menuPreview"), () => SetPreview(Preview.Visibility != Visibility.Visible), "Ctrl+Q");
+        B("\uE89F", Loc.T("menuPreview"), TogglePreview, "Ctrl+Q");
         B("\u21C6", Loc.T("cmdSwap"), DoSwap, "Ctrl+U");
         B("\uE765", Loc.T("cmdPalette"), DoPalette, "Ctrl+Shift+P");
         B("\uE897", Loc.T("helpTitle"), DoHelp, "F1");
     }
 
-    private void CycleView()
-    {
-        _active.SetViewMode(_active.ViewMode == "details" ? "list" : _active.ViewMode == "list" ? "icons" : "details");
-        UpdateViewMenu();
-    }
+    private void CycleView() =>
+        SetView(_active.ViewMode == "details" ? "list" : _active.ViewMode == "list" ? "icons" : "details");
 
     private List<PaletteCmd> AllCommands()
     {
@@ -713,13 +722,13 @@ public partial class MainWindow : Window
         C("ctxRename", "F2", DoRename); C("ctxDelete", "F8", DoDelete); C("ctxNewFolder", "F7", DoNewFolder);
         C("menuMultiRename", "Ctrl+M", DoMultiRename); C("cmdUndoRename", "Ctrl+Z", DoUndoRename);
         C("menuSearch", "Alt+F7", DoSearch); C("menuPack", "Alt+F5", DoPack); C("menuUnpack", "Alt+F9", DoUnpack);
-        C("menuCompare", "Ctrl+Shift+D", DoCompare); C("menuSync", "Ctrl+Shift+S", () => Sync_Click(this, new RoutedEventArgs()));
+        C("menuCompare", "Ctrl+Shift+D", DoCompare); C("menuSync", "Ctrl+Shift+S", DoSync);
         C("cmdSelectMask", "Num +", () => DoMask(true)); C("cmdDeselectMask", "Num -", () => DoMask(false)); C("cmdInvert", "Num *", () => _active.InvertSelection());
         C("cmdSelectAll", "Ctrl+A", () => _active.MarkAll(true)); C("cmdSelectNone", "Ctrl+Num -", () => _active.MarkAll(false)); C("cmdSelectExt", "Alt+Num +", () => _active.MarkSameExt());
         C("clipCopy", "Ctrl+C", () => DoClip(false)); C("clipCut", "Ctrl+X", () => DoClip(true)); C("clipPaste", "Ctrl+V", DoPaste);
         C("cmdNewFile", "Shift+F4", DoNewFile); C("goPath", "Ctrl+L", () => _active.EditPath()); C("helpTitle", "F1", DoHelp);
         C("cmdToggleHidden", "Ctrl+Shift+H", DoToggleHidden);
-        C("cmdShowHidden", "Ctrl+H", () => { MenuShowHidden.IsChecked = !MenuShowHidden.IsChecked; ShowHidden_Click(this, new RoutedEventArgs()); });
+        C("cmdShowHidden", "Ctrl+H", ToggleShowHidden);
         C("cmdChecksum", "Ctrl+Shift+K", DoChecksum); C("cmdSwap", "Ctrl+U", DoSwap); C("cmdEqual", "", DoEqual);
         C("cmdFolderSizes", "Alt+Shift+Enter", () => _active.CalcFolderSizes()); C("cmdCopyPath", "Ctrl+Shift+C", DoCopyPath);
         C("cmdReveal", "", DoReveal); C("cmdTerminal", "", DoTerminal); C("ctxProps", "", DoProperties); C("ctxShell", "Shift+F10", () => DoShellMenu(false));
@@ -727,15 +736,14 @@ public partial class MainWindow : Window
         C("goBack", "Alt+←", () => _active.GoBack()); C("goForward", "Alt+→", () => _active.GoForward()); C("goUp", "Alt+↑", () => _active.GoUp());
         C("goFilter", "Ctrl+F", () => _active.ShowFilter());
         C("tabNew", "Ctrl+T", () => _active.NewTab()); C("tabClose", "Ctrl+W", () => _active.CloseCurrentTab());
-        C("viewDetails", "Ctrl+1", () => { _active.SetViewMode("details"); UpdateViewMenu(); });
-        C("viewList", "Ctrl+2", () => { _active.SetViewMode("list"); UpdateViewMenu(); });
-        C("viewIcons", "Ctrl+3", () => { _active.SetViewMode("icons"); UpdateViewMenu(); });
-        C("menuPreview", "Ctrl+Q", () => SetPreview(Preview.Visibility != Visibility.Visible));
+        C("viewDetails", "Ctrl+1", () => SetView("details"));
+        C("viewList", "Ctrl+2", () => SetView("list"));
+        C("viewIcons", "Ctrl+3", () => SetView("icons"));
+        C("menuPreview", "Ctrl+Q", TogglePreview);
         C("menuRefresh", "Ctrl+R", RefreshAll);
         foreach (var id in Theme.Ids)
         {
-            string tid = id;
-            l.Add(new PaletteCmd(Loc.T("menuTheme") + ": " + Loc.T("theme_" + tid), "", () => { Theme.Apply(tid); ApplyLanguage(); }));
+            l.Add(new PaletteCmd(Loc.T("menuTheme") + ": " + Loc.T("theme_" + id), "", () => { Theme.Apply(id); ApplyLanguage(); }));
         }
         l.Add(new PaletteCmd(Loc.T("menuLang") + ": English", "", () => LangEn_Click(this, new RoutedEventArgs())));
         l.Add(new PaletteCmd(Loc.T("menuLang") + ": Română", "", () => LangRo_Click(this, new RoutedEventArgs())));
@@ -761,7 +769,10 @@ public partial class MainWindow : Window
     private void Equal_Click(object s, RoutedEventArgs e) => DoEqual();
     private void Palette_Click(object s, RoutedEventArgs e) => DoPalette();
 
-    private void ShowHidden_Click(object s, RoutedEventArgs e)
+    private void ShowHidden_Click(object s, RoutedEventArgs e) => ApplyShowHidden();
+    private void ToggleShowHidden() { MenuShowHidden.IsChecked = !MenuShowHidden.IsChecked; ApplyShowHidden(); }
+
+    private void ApplyShowHidden()
     {
         LeftPanel.SetShowHidden(MenuShowHidden.IsChecked); RightPanel.SetShowHidden(MenuShowHidden.IsChecked);
         _active.FocusList();
@@ -772,7 +783,6 @@ public partial class MainWindow : Window
     {
         if (LocalOnly(false)) return;
         var sel = _active.GetSelectedItems();
-        if (sel.Count == 0 && _active.Current is { IsParent: false } c) sel = new List<FileItem> { c };
         if (sel.Count == 0) return;
         try
         {
@@ -784,7 +794,7 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex) { Error(ex); }
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
@@ -792,7 +802,6 @@ public partial class MainWindow : Window
     {
         if (LocalOnly(false)) return;
         var sel = _active.GetSelectedItems();
-        if (sel.Count == 0 && _active.Current is { IsParent: false } c) sel = new List<FileItem> { c };
         new ChecksumWindow(this, sel).ShowDialog();
         _active.FocusList();
     }
@@ -803,7 +812,7 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this, Loc.F("mrUndoAsk", RenameBatch.Last.Count), "Commander", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         RenameBatch.UndoLast(out var errors);
         if (errors.Count > 0) MessageBox.Show(this, string.Join("\n", errors.Take(6)), "Commander", MessageBoxButton.OK, MessageBoxImage.Warning);
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
@@ -831,24 +840,25 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void Sync_Click(object s, RoutedEventArgs e)
+    private void Sync_Click(object s, RoutedEventArgs e) => DoSync();
+
+    private void DoSync()
     {
         if (LocalOnly(true)) return;
         new SyncWindow(this, LeftPanel.CurrentPath, RightPanel.CurrentPath).ShowDialog();
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
-    /// <summary>Meniul complet din Windows pentru selecție (sau pentru elementul curent).</summary>
+    /// <summary>Meniul complet din Windows pentru selecție (sau pentru folderul curent).</summary>
     private void DoShellMenu(bool extended)
     {
         if (LocalOnly(false)) return;
         var sel = _active.GetSelectedItems();
-        var paths = sel.Count > 0 ? sel.Select(i => i.FullName).ToList()
-                  : _active.Current is { IsParent: false } c ? new List<string> { c.FullName } : new List<string> { _active.CurrentPath };
+        var paths = sel.Count > 0 ? sel.Select(i => i.FullName).ToList() : new List<string> { _active.CurrentPath };
         try { ShellMenu.Show(this, paths, extended); }
         catch (Exception ex) { Error(ex); }
-        LeftPanel.Refresh(); RightPanel.Refresh();
+        RefreshBoth();
         _active.FocusList();
     }
 
@@ -865,39 +875,23 @@ public partial class MainWindow : Window
         try
         {
             var fs = await Task.Run(() => RemoteFactory.Create(ci));
-            ci.Password = "";
-            Mouse.OverrideCursor = null;
             panel.ConnectRemote(fs);
         }
-        catch (Exception ex) { Mouse.OverrideCursor = null; ci.Password = ""; Error(ex); }
-        finally { IsEnabled = true; Mouse.OverrideCursor = null; panel.FocusList(); }
+        catch (Exception ex) { Mouse.OverrideCursor = null; Error(ex); }
+        finally { ci.Password = ""; IsEnabled = true; Mouse.OverrideCursor = null; panel.FocusList(); }
     }
 
     private void RemoteCopyMove(FilePanel src, FilePanel dst, List<FileItem> sel, bool move)
     {
         if (src.IsRemote && dst.IsRemote) { MessageBox.Show(this, Loc.T("remoteBoth"), "Commander"); return; }
-        string what = sel.Count == 1 ? $"\"{sel[0].FileName}\"" : Loc.F("items", sel.Count);
-        if (MessageBox.Show(this, Loc.F(move ? "moveAsk" : "copyAsk", what, dst.CurrentPath), Loc.T(move ? "moveTitle" : "copyTitle"),
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!ConfirmTransfer(sel, dst, move)) return;
 
         if (dst.IsRemote)
         {
             // la mutare se șterg doar sursele copiate complet; cele sărite rămân
             var paths = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
             var done = sel.Where(i => paths.Contains(i.FullName)).ToList();
-            if (move)
-            {
-                try
-                {
-                    foreach (var it in done)
-                    {
-                        if (it.IsDir) VBFS.DeleteDirectory(it.FullName, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                        else VBFS.DeleteFile(it.FullName, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    }
-                }
-                catch (OperationCanceledException) { }
-                catch (Exception ex) { Error(ex); }
-            }
+            if (move) Recycle(done);
             foreach (var it in done) it.Marked = false;
         }
         else

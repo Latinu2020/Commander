@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace Commander;
 
@@ -44,13 +43,12 @@ internal static class RenameBatch
 
     public static void Remember(List<(string Cur, string Orig, bool Dir)> done) { if (done.Count > 0) Last = done; }
 
-    /// <summary>Anulează ultimul lot. Întoarce numărul de elemente readuse.</summary>
-    public static int UndoLast(out List<string> errors)
+    /// <summary>Anulează ultimul lot.</summary>
+    public static void UndoLast(out List<string> errors)
     {
-        var plan = Last.Where(x => File.Exists(x.Cur) || Directory.Exists(x.Cur)).Select(x => (x.Cur, x.Orig, x.Dir)).ToList();
-        errors = Run(plan, out var done);
+        var plan = Last.Where(x => File.Exists(x.Cur) || Directory.Exists(x.Cur)).ToList();
+        errors = Run(plan, out _);
         Last = new();
-        return done.Count;
     }
 }
 
@@ -192,7 +190,7 @@ internal sealed class MultiRenameWindow : Window
         _lastMask.CaretIndex = i + token.Length;
     }
 
-    private string Expand(string mask, FileItem it, int idx, string counter)
+    private string Expand(string mask, FileItem it, string counter)
     {
         string name = it.IsDir ? it.FileName : it.Name;
         string ext = it.IsDir ? "" : it.Ext;
@@ -227,8 +225,8 @@ internal sealed class MultiRenameWindow : Window
         int digits = int.TryParse(_digits.Text, out var d) ? Math.Clamp(d, 1, 9) : 1;
         string counter = (start + step * idx).ToString().PadLeft(digits, '0');
 
-        string name = Expand(_nameMask.Text, it, idx, counter);
-        string ext = Expand(_extMask.Text, it, idx, counter);
+        string name = Expand(_nameMask.Text, it, counter);
+        string ext = Expand(_extMask.Text, it, counter);
 
         if (_find.Text.Length > 0)
         {
@@ -260,7 +258,7 @@ internal sealed class MultiRenameWindow : Window
         return ext.Length == 0 ? name : name + "." + ext;
     }
 
-    private static string StripDiacritics(string s)
+    internal static string StripDiacritics(string s)
     {
         var sb = new StringBuilder();
         foreach (char c in s.Normalize(NormalizationForm.FormD))
