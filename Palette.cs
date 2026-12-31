@@ -91,6 +91,41 @@ internal sealed class CommandPalette : Window
     }
 }
 
+/// <summary>Lista de scurtături (F1), construită din aceleași comenzi ca paleta.</summary>
+internal sealed class ShortcutsWindow : Window
+{
+    public ShortcutsWindow(Window owner, List<PaletteCmd> cmds)
+    {
+        Theme.Attach(this);
+        Title = Loc.T("helpTitle"); Owner = owner; Width = 560; Height = 620; MinWidth = 420; MinHeight = 300;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; FontFamily = owner.FontFamily;
+
+        var rows = new StackPanel { Margin = new Thickness(20, 6, 20, 20) };
+        void Head(string key) => rows.Children.Add(new TextBlock { Text = Loc.T(key), FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) });
+        void Row(string gesture, string label)
+        {
+            var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var k = new TextBlock { Text = gesture, FontWeight = FontWeights.SemiBold };
+            k.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            var t = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(t, 1);
+            g.Children.Add(k); g.Children.Add(t);
+            rows.Children.Add(g);
+        }
+        Head("helpMark");
+        Row(Loc.T("hRight"), Loc.T("hRightT")); Row(Loc.T("hDrag"), Loc.T("hDragT")); Row(Loc.T("hHold"), Loc.T("hHoldT"));
+        Row(Loc.T("hCtrl"), Loc.T("hRightT")); Row(Loc.T("hShift"), Loc.T("hShiftT"));
+        Row(Loc.T("hIns"), Loc.T("hInsT")); Row(Loc.T("hSpace"), Loc.T("hSpaceT"));
+        Head("helpCmds");
+        foreach (var c in cmds.Where(c => c.Gesture != "")) Row(c.Gesture, c.Label.TrimEnd('…', '.'));
+
+        Content = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        PreviewKeyDown += (_, e) => { if (e.Key is Key.Escape or Key.F1) { Close(); e.Handled = true; } };
+    }
+}
+
 /// <summary>Sume de control (MD5 / SHA-1 / SHA-256 / SHA-512) pentru fișierele selectate.</summary>
 internal sealed class ChecksumWindow : Window
 {

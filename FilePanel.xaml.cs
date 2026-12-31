@@ -34,7 +34,6 @@ public partial class FilePanel : UserControl
     private List<FileItem> _shown = new();   // ce se vede (după filtru)
     private string _sortKey = "Name";
     private bool _asc = true;
-    private bool _suppressDrive;
     private GridView _grid = null!;
 
     private string _filter = "";
@@ -48,8 +47,17 @@ public partial class FilePanel : UserControl
     public bool IsRemote => Remote != null;
 
     private Point? _dragStart;
-    private FileItem? _deferred;
-    private bool _dragged;
+    private FileItem? _dragItem;
+
+    // marcare cu butonul drept: apăsat = marchează, tras = marchează pe parcurs, ținut pe loc = meniu
+    private const int HoldMs = 600;
+    private readonly DispatcherTimer _rightTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private int _rightLast = -1;
+    private long _rightSince;
+    private bool _rightMark, _rightMoved, _noMenu, _swallowUp;
+
+    /// <summary>true = clic dreapta marchează (ca în Total Commander); false = clic dreapta deschide meniul.</summary>
+    public bool RightClickMarks { get; set; } = true;
 
     public event EventHandler? CurrentChanged;
     public event EventHandler? PanelActivated;
@@ -64,31 +72,46 @@ public partial class FilePanel : UserControl
         _grid = (GridView)List.View;
         ApplyLanguage();
         Loc.Changed += ApplyLanguage;
-        DriveBox.ItemsSource = DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => d.Name.TrimEnd('\\')).ToList();
+        _rightTimer.Tick += (_, _) => RightTick();
+        ReloadDrives();
     }
 
     private void ApplyLanguage()
     {
-        var cols = _grid.Columns;
-        cols[0].Header = Loc.T("colName"); cols[1].Header = Loc.T("colExt");
-        cols[2].Header = Loc.T("colSize"); cols[3].Header = Loc.T("colDate");
+        UpdateHeaders();
         FilterLabel.Text = Loc.T("filterLabel");
         BuildTabs();
         if (CurrentPath != "") { UpdateStatus(); UpdateFree(); }
     }
 
-    public void SetActive(bool active)
+    private static readonly string[] SortKeys = { "Name", "Ext", "Size", "Date" };
+
+    private void UpdateHeaders()
     {
-        if (active) Frame.SetResourceReference(Border.BorderBrushProperty, "Accent");
-        else Frame.BorderBrush = Brushes.Transparent;
+        for (int i = 0; i < SortKeys.Length; i++)
+            _grid.Columns[i].Header = Loc.T("col" + SortKeys[i]) + (SortKeys[i] == _sortKey ? (_asc ? "  ▲" : "  ▼") : "");
     }
+
+    /// <summary>Coloana de nume ocupă tot spațiul rămas.</summary>
+    private void List_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double rest = _grid.Columns.Skip(1).Sum(c => c.ActualWidth > 0 ? c.ActualWidth : c.Width);
+        _grid.Columns[0].Width = Math.Max(140, List.ActualWidth - rest - 24);
+    }
+
+    public void SetActive(bool active) => Frame.SetResourceReference(Border.BorderBrushProperty, active ? "Accent" : "Line");
 
     private void OnFocusWithin(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (IsKeyboardFocusWithin) PanelActivated?.Invoke(this, EventArgs.Empty);
     }
 
-    public void SetContextMenu(ContextMenu menu) => List.ContextMenu = menu;
+    public void SetContextMenu(ContextMenu menu)
+    {
+        // meniul se deschide cu butonul încă apăsat: eliberarea lui nu trebuie să aleagă o comandă
+        menu.PreviewMouseRightButtonUp += (_, e) => { if (_swallowUp) { _swallowUp = false; e.Handled = true; } };
+        List.ContextMenu = menu;
+    }
 
     // ---------- navigare ----------
 
@@ -134,9 +157,14 @@ public partial class FilePanel : UserControl
     private bool Commit(List<FileItem> list, string newPath, string? select, bool record)
     {
         string old = CurrentPath;
+        bool changed = !string.Equals(old, newPath, StringComparison.OrdinalIgnoreCase);
+        if (!changed)   // reîmprospătare: marcajele rămân
+        {
+            var marked = _items.Where(i => i.Marked).Select(i => i.FileName).ToHashSet();
+            foreach (var i in list) i.Marked = !i.IsParent && marked.Contains(i.FileName);
+        }
         _items = list;
         CurrentPath = newPath;
-        bool changed = !string.Equals(old, CurrentPath, StringComparison.OrdinalIgnoreCase);
 
         var tab = _tabs[_cur];
         if (changed)
@@ -154,6 +182,7 @@ public partial class FilePanel : UserControl
         tab.Path = CurrentPath;
 
         PathBox.Text = CurrentPath;
+        BuildCrumbs();
         SyncDrive();
         ApplySort(select);
         UpdateFree();
@@ -383,7 +412,6 @@ public partial class FilePanel : UserControl
         if (mode != "list" && mode != "icons") mode = "details";
         if (mode == ViewMode) return;
         bool hadFocus = List.IsKeyboardFocusWithin;
-        var sel = List.SelectedItems.Cast<FileItem>().ToList();
         var cur = List.SelectedItem;
         ViewMode = mode;
 
@@ -409,7 +437,6 @@ public partial class FilePanel : UserControl
         }
 
         List.UpdateLayout();
-        foreach (var i in sel) List.SelectedItems.Add(i);
         if (cur != null) { List.SelectedItem = cur; List.ScrollIntoView(cur); }
         if (hadFocus) FocusList();
     }
@@ -419,11 +446,12 @@ public partial class FilePanel : UserControl
         if (e.OriginalSource is not GridViewColumnHeader h || h.Column == null) return;
         int col = _grid.Columns.IndexOf(h.Column);
         if (col < 0) return;
-        SetSort(new[] { "Name", "Ext", "Size", "Date" }[col]);
+        SetSort(SortKeys[col]);
     }
 
     private void ApplySort(string? select)
     {
+        UpdateHeaders();
         int dir = _asc ? 1 : -1;
         Comparison<FileItem> cmp = _sortKey switch
         {
@@ -480,20 +508,28 @@ public partial class FilePanel : UserControl
         var rx = masks.Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(MaskRegex).ToList();
         if (rx.Count == 0) return;
-        foreach (var i in Items.Where(i => !i.IsDir && rx.Any(r => r.IsMatch(i.FileName))))
-        {
-            if (select) { if (!List.SelectedItems.Contains(i)) List.SelectedItems.Add(i); }
-            else List.SelectedItems.Remove(i);
-        }
+        Mark(Items.Where(i => !i.IsDir && rx.Any(r => r.IsMatch(i.FileName))), select);
     }
 
     public void InvertSelection()
     {
-        foreach (var i in Items)
-        {
-            if (List.SelectedItems.Contains(i)) List.SelectedItems.Remove(i);
-            else List.SelectedItems.Add(i);
-        }
+        foreach (var i in Items) i.Marked = !i.Marked;
+        UpdateStatus();
+    }
+
+    public void MarkAll(bool mark) => Mark(Items, mark);
+
+    /// <summary>Marchează toate fișierele cu aceeași extensie ca elementul curent.</summary>
+    public void MarkSameExt()
+    {
+        if (Current is { IsDir: false } c)
+            Mark(Items.Where(i => !i.IsDir && i.Ext.Equals(c.Ext, StringComparison.OrdinalIgnoreCase)), true);
+    }
+
+    private void Mark(IEnumerable<FileItem> items, bool mark)
+    {
+        foreach (var i in items) if (!i.IsParent) i.Marked = mark;
+        UpdateStatus();
     }
 
     private bool Matches(FileItem i)
@@ -539,12 +575,13 @@ public partial class FilePanel : UserControl
         }
     }
 
-    // ---------- mărimea folderelor (Space) ----------
+    // ---------- mărimea folderelor ----------
 
-    public async void CalcFolderSizes(bool all)
+    /// <summary>Calculează mărimea unui folder sau, fără argument, a tuturor.</summary>
+    public async void CalcFolderSizes(FileItem? only = null)
     {
         if (IsRemote) return;
-        var targets = (all ? Items : GetSelectedItems()).Where(i => i.IsDir).ToList();
+        var targets = only != null ? new List<FileItem> { only } : Items.Where(i => i.IsDir).ToList();
         if (targets.Count == 0) return;
         var ct = _sizeCts.Token;
         foreach (var t in targets) t.SetFolderSize(null, true);
@@ -575,8 +612,13 @@ public partial class FilePanel : UserControl
 
     // ---------- selecție ----------
 
-    public List<FileItem> GetSelectedItems() =>
-        List.SelectedItems.Cast<FileItem>().Where(i => !i.IsParent).ToList();
+    /// <summary>Elementele marcate și vizibile sau, dacă nu e nimic marcat, cel de sub cursor.</summary>
+    public List<FileItem> GetSelectedItems()
+    {
+        var marked = Items.Where(i => i.Marked).ToList();
+        if (marked.Count == 0 && Current is { IsParent: false } c) marked.Add(c);
+        return marked;
+    }
 
     public FileItem? Current => List.SelectedItem as FileItem;
     private string? CurrentName => Current is { IsParent: false } c ? c.FileName : null;
@@ -586,8 +628,8 @@ public partial class FilePanel : UserControl
     /// <summary>Marchează elementele care îndeplinesc condiția (folosit la compararea folderelor).</summary>
     public void MarkWhere(Func<FileItem, bool> pred)
     {
-        List.SelectedItems.Clear();
-        foreach (var i in Items.Where(pred)) List.SelectedItems.Add(i);
+        foreach (var i in Items) i.Marked = pred(i);
+        UpdateStatus();
     }
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -598,10 +640,11 @@ public partial class FilePanel : UserControl
 
     private void UpdateStatus()
     {
-        var sel = GetSelectedItems();
+        var sel = Items.Where(i => i.Marked).ToList();
         long bytes = sel.Sum(i => i.IsDir ? i.FolderSize ?? 0 : i.Size);
         int files = _shown.Count(i => !i.IsDir), dirs = _shown.Count(i => i.IsDir && !i.IsParent);
-        StatusText.Text = Loc.F("status", sel.Count, FileItem.FormatSize(bytes), files, dirs);
+        StatusText.Text = sel.Count > 0 ? Loc.F("status", sel.Count, FileItem.FormatSize(bytes), files, dirs) : Loc.F("statusNone", files, dirs);
+        StatusText.SetResourceReference(TextBlock.ForegroundProperty, sel.Count > 0 ? "Mark" : "FgDim");
     }
 
     private void UpdateFree()
@@ -623,13 +666,26 @@ public partial class FilePanel : UserControl
         {
             case Key.Enter: OpenCurrent(); e.Handled = true; break;
             case Key.Back: GoUp(); e.Handled = true; break;
-            case Key.Insert: ToggleAndMoveDown(); e.Handled = true; break;
-            case Key.Space when Keyboard.Modifiers == ModifierKeys.None: CalcFolderSizes(false); e.Handled = true; break;
+            case Key.Insert when Keyboard.Modifiers == ModifierKeys.None: ToggleAndMove(1); e.Handled = true; break;
+            case Key.Down when Keyboard.Modifiers == ModifierKeys.Shift: ToggleAndMove(1); e.Handled = true; break;
+            case Key.Up when Keyboard.Modifiers == ModifierKeys.Shift: ToggleAndMove(-1); e.Handled = true; break;
+            case Key.PageUp or Key.PageDown or Key.Home or Key.End when Keyboard.Modifiers == ModifierKeys.Shift:
+                int from = List.SelectedIndex;   // WPF mută cursorul, apoi marcăm ce s-a parcurs
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Mark(Range(from, List.SelectedIndex), true));
+                break;
+            case Key.Space:
+                if (Current is { IsParent: false } c)
+                {
+                    Mark(new[] { c }, !c.Marked);
+                    if (c.IsDir && c.Marked) CalcFolderSizes(c);
+                }
+                e.Handled = true; break;
         }
     }
 
     private void Item_DoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton != MouseButton.Left || Keyboard.Modifiers != ModifierKeys.None) return;
         OpenCurrent();
         e.Handled = true;
     }
@@ -647,37 +703,97 @@ public partial class FilePanel : UserControl
         return d as ListViewItem;
     }
 
-    private void List_RDown(object sender, MouseButtonEventArgs e)
+    private void SetCursor(int index)
     {
-        var item = ItemAt(e.OriginalSource as DependencyObject);
-        if (item == null) return;
-        if (!item.IsSelected)
-        {
-            List.SelectedItems.Clear();
-            item.IsSelected = true;
-        }
-        item.Focus();
+        List.SelectedIndex = index;
+        List.ScrollIntoView(List.SelectedItem);
+        (List.ItemContainerGenerator.ContainerFromIndex(index) as ListViewItem)?.Focus();
     }
 
-    private void ToggleAndMoveDown()
+    private IEnumerable<FileItem> Range(int a, int b) =>
+        a < 0 || b < 0 ? Enumerable.Empty<FileItem>() : _shown.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1);
+
+    private void List_RDown(object sender, MouseButtonEventArgs e)
     {
-        if (Keyboard.FocusedElement is not ListViewItem lvi) return;
-        int i = List.ItemContainerGenerator.IndexFromContainer(lvi);
-        if (i < 0) return;
-        var item = (FileItem)List.Items[i];
-        if (!item.IsParent)
+        _noMenu = _swallowUp = false;
+        if (ItemAt(e.OriginalSource as DependencyObject)?.Content is not FileItem it)
         {
-            if (List.SelectedItems.Contains(item) && List.SelectedItems.Count > 1) List.SelectedItems.Remove(item);
-            else if (!List.SelectedItems.Contains(item)) List.SelectedItems.Add(item);
+            PanelActivated?.Invoke(this, EventArgs.Empty);   // meniul lucrează pe panoul activ
+            FocusList();
+            return;
         }
-        if (i + 1 < List.Items.Count)
+        e.Handled = true;
+        int index = _shown.IndexOf(it);
+        SetCursor(index);
+        if (it.IsParent) return;
+        if (!RightClickMarks)
         {
-            var next = List.Items[i + 1];
-            List.SelectedItems.Add(next);
-            List.ScrollIntoView(next);
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-                (List.ItemContainerGenerator.ContainerFromItem(next) as ListViewItem)?.Focus());
+            if (!it.Marked) MarkAll(false);
+            return;
         }
+        _rightLast = index; _rightMark = !it.Marked; _rightMoved = false; _rightSince = Environment.TickCount64;
+        Mark(new[] { it }, _rightMark);
+        Frame.CaptureMouse();   // nu List: ListBox își eliberează singur captura fără butonul stâng
+        _rightTimer.Start();
+    }
+
+    private void Frame_RUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_rightLast < 0) return;
+        RightDrag();
+        EndRight();
+        _noMenu = true;
+        e.Handled = true;
+    }
+
+    private void Frame_LostCapture(object sender, MouseEventArgs e) { if (e.OriginalSource == Frame) EndRight(); }
+
+    private void EndRight()
+    {
+        _rightLast = -1;
+        _rightTimer.Stop();
+        if (Frame.IsMouseCaptured) Frame.ReleaseMouseCapture();
+    }
+
+    private void List_MenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (_noMenu && e.CursorLeft >= 0) e.Handled = true;   // -1 = deschis de la tastatură
+        _noMenu = false;
+    }
+
+    private void RightTick()
+    {
+        RightDrag();
+        if (_rightMoved || Environment.TickCount64 - _rightSince < HoldMs) return;
+        var it = _shown[_rightLast];
+        EndRight();
+        // meniul lucrează pe marcaje; dacă nu mai e altceva marcat, e destul cursorul
+        Mark(new[] { it }, Items.Any(i => i.Marked && i != it));
+        if (List.ContextMenu is not { } menu) return;
+        _swallowUp = true;
+        menu.PlacementTarget = List;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Marchează tot ce s-a parcurs de la ultima poziție; în afara listei derulează.</summary>
+    private void RightDrag()
+    {
+        var p = Mouse.GetPosition(List);
+        int index = p.Y < 0 ? Math.Max(0, _rightLast - 1)
+                  : p.Y > List.ActualHeight ? Math.Min(_shown.Count - 1, _rightLast + 1)
+                  : ItemAt(List.InputHitTest(p) as DependencyObject)?.Content is FileItem it ? _shown.IndexOf(it) : _rightLast;
+        if (index < 0 || index == _rightLast) return;
+        Mark(ViewMode == "icons" ? new[] { _shown[index] } : Range(_rightLast, index), _rightMark);
+        _rightLast = index; _rightMoved = true;
+        SetCursor(index);
+    }
+
+    private void ToggleAndMove(int step)
+    {
+        if (Current is not { } c) return;
+        Mark(new[] { c }, !c.Marked);
+        SetCursor(Math.Clamp(List.SelectedIndex + step, 0, _shown.Count - 1));
     }
 
     public void FocusList()
@@ -695,29 +811,23 @@ public partial class FilePanel : UserControl
 
     private void List_LDown(object sender, MouseButtonEventArgs e)
     {
-        _dragStart = null; _deferred = null; _dragged = false;
-        var item = ItemAt(e.OriginalSource as DependencyObject);
-        if (item == null || item.Content is FileItem { IsParent: true }) return;
-        _dragStart = e.GetPosition(null);
-        // click pe un element dintr-o selecție multiplă: nu pierdem selecția până nu știm că nu e drag
-        if (e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None && item.IsSelected && List.SelectedItems.Count > 1)
+        _dragStart = null;
+        if (ItemAt(e.OriginalSource as DependencyObject)?.Content is not FileItem it) return;
+        int index = _shown.IndexOf(it), from = List.SelectedIndex;
+        if (Keyboard.Modifiers is ModifierKeys.Control or ModifierKeys.Shift)
         {
-            _deferred = item.Content as FileItem;
-            item.Focus();
+            if (Keyboard.Modifiers == ModifierKeys.Control) Mark(new[] { it }, !it.Marked);
+            else Mark(Range(from, index), true);
+            SetCursor(index);
             e.Handled = true;
+            return;
         }
+        if (it.IsParent) return;
+        _dragStart = e.GetPosition(null);
+        _dragItem = it;
     }
 
-    private void List_LUp(object sender, MouseButtonEventArgs e)
-    {
-        if (_deferred != null && !_dragged)
-        {
-            var keep = _deferred;
-            List.SelectedItems.Clear();
-            List.SelectedItems.Add(keep);
-        }
-        _deferred = null; _dragStart = null;
-    }
+    private void List_LUp(object sender, MouseButtonEventArgs e) => _dragStart = null;
 
     private void List_Move(object sender, MouseEventArgs e)
     {
@@ -726,12 +836,10 @@ public partial class FilePanel : UserControl
         if (Math.Abs(p.X - _dragStart.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(p.Y - _dragStart.Value.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _dragStart = null;
-        if (IsRemote) return;
-        var paths = GetSelectedItems().Select(i => i.FullName).ToArray();
-        if (paths.Length == 0) return;
-        _dragged = true;
+        if (IsRemote || _dragItem == null) return;
+        // un element marcat trage toate marcajele; unul nemarcat se trage singur
+        var paths = _dragItem.Marked ? GetSelectedItems().Select(i => i.FullName).ToArray() : new[] { _dragItem.FullName };
         DragDrop.DoDragDrop(List, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move);
-        _deferred = null;
     }
 
     private string DropTarget(DragEventArgs e)
@@ -793,21 +901,79 @@ public partial class FilePanel : UserControl
         }
     }
 
-    private void SyncDrive()
+    /// <summary>Calea ca butoane: clic pe un folder = navigare, clic pe spațiul liber = editare.</summary>
+    private void BuildCrumbs()
     {
-        _suppressDrive = true;
-        if (IsRemote) { DriveBox.SelectedItem = null; _suppressDrive = false; return; }
-        var root = Path.GetPathRoot(CurrentPath)?.TrimEnd('\\');
-        DriveBox.SelectedItem = (DriveBox.ItemsSource as List<string>)?
-            .FirstOrDefault(d => string.Equals(d, root, StringComparison.OrdinalIgnoreCase));
-        _suppressDrive = false;
+        Crumbs.Children.Clear();
+        var parts = new List<(string Text, string Path)>();
+        if (IsRemote)
+        {
+            for (string p = CurrentPath; ; p = Posix.Parent(p))
+            {
+                parts.Insert(0, (p == "/" ? Remote!.Display : Posix.Leaf(p), p));
+                if (p == "/") break;
+            }
+        }
+        else
+        {
+            for (var d = new DirectoryInfo(CurrentPath); d != null; d = d.Parent)
+                parts.Insert(0, (d.Name.Length > 1 ? d.Name.TrimEnd('\\') : d.Name, d.FullName));
+        }
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (i > 0)
+            {
+                var sep = new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center };
+                sep.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+                Crumbs.Children.Add(sep);
+            }
+            string path = parts[i].Path;
+            var b = new Button { Content = new TextBlock { Text = parts[i].Text }, Style = (Style)FindResource("FlatButton") };
+            if (i == parts.Count - 1) b.FontWeight = FontWeights.SemiBold;
+            b.Click += (_, _) => { if (path != CurrentPath) Navigate(path); FocusList(); };
+            Crumbs.Children.Add(b);
+        }
+        CrumbScroll.UpdateLayout();
+        CrumbScroll.ScrollToRightEnd();
     }
 
-    private void DriveBox_Changed(object sender, SelectionChangedEventArgs e)
+    private void CrumbBar_Down(object sender, MouseButtonEventArgs e) { EditPath(); e.Handled = true; }
+
+    public void EditPath()
     {
-        if (_suppressDrive || DriveBox.SelectedItem is not string d) return;
-        if (IsRemote) Disconnect();   // alegerea unei unități local închide conexiunea
-        if (!Navigate(d + "\\")) SyncDrive();
-        FocusList();
+        PathBox.Text = CurrentPath;
+        PathBox.Visibility = Visibility.Visible;
+        PathBox.Focus();
+        PathBox.SelectAll();
+    }
+
+    private void PathBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => PathBox.Visibility = Visibility.Collapsed;
+
+    public void ReloadDrives()
+    {
+        DriveBar.Children.Clear();
+        foreach (var name in DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => d.Name.TrimEnd('\\')))
+        {
+            var b = new Button { Content = name, Tag = name, Style = (Style)FindResource("FlatButton") };
+            b.Click += (_, _) =>
+            {
+                if (IsRemote) Disconnect();   // alegerea unei unități local închide conexiunea
+                Navigate(name + "\\");
+                FocusList();
+            };
+            DriveBar.Children.Add(b);
+        }
+        SyncDrive();
+    }
+
+    private void SyncDrive()
+    {
+        var root = IsRemote || CurrentPath == "" ? null : Path.GetPathRoot(CurrentPath)?.TrimEnd('\\');
+        foreach (Button b in DriveBar.Children)
+        {
+            bool on = string.Equals((string)b.Tag, root, StringComparison.OrdinalIgnoreCase);
+            if (on) { b.SetResourceReference(BackgroundProperty, "SelInactive"); b.FontWeight = FontWeights.SemiBold; }
+            else { b.ClearValue(BackgroundProperty); b.ClearValue(FontWeightProperty); }
+        }
     }
 }

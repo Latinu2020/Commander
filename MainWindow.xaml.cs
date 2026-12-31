@@ -66,6 +66,7 @@ public partial class MainWindow : Window
             if (lines.Length >= 7 && lines[6] == "1") SetPreview(true);
             if (lines.Length >= 9) { lt = lines[7]; rt = lines[8]; }
             if (lines.Length >= 10 && lines[9] == "0") { MenuShowHidden.IsChecked = false; LeftPanel.SetShowHidden(false); RightPanel.SetShowHidden(false); }
+            if (lines.Length >= 11 && lines[10] == "0") { MenuRightMarks.IsChecked = false; RightMarks_Click(this, e); }
         }
         catch { /* prima pornire */ }
 
@@ -85,10 +86,13 @@ public partial class MainWindow : Window
         MenuMultiRename.Header = Loc.T("menuMultiRename"); MenuPack.Header = Loc.T("menuPack");
         MenuUnpack.Header = Loc.T("menuUnpack"); MenuCompare.Header = Loc.T("menuCompare"); MenuLang.Header = Loc.T("menuLang"); MenuTheme.Header = Loc.T("menuTheme");
         foreach (MenuItem mi in MenuTheme.Items) { mi.Header = Loc.T("theme_" + mi.Tag); mi.IsChecked = (string)mi.Tag == Theme.Current; }
-        BtnRename.Content = IconText("\uE8AC", Loc.T("btnRename")); BtnView.Content = IconText("\uE7B3", Loc.T("btnView"));
-        BtnEdit.Content = IconText("\uE70F", Loc.T("btnEdit")); BtnCopy.Content = IconText("\uE8C8", Loc.T("btnCopy"));
-        BtnMove.Content = IconText("\uE8DE", Loc.T("btnMove")); BtnNewFolder.Content = IconText("\uE8F4", Loc.T("btnNewFolder"));
-        BtnDelete.Content = IconText("\uE74D", Loc.T("btnDelete")); BtnExit.Content = IconText("\uE7E8", Loc.T("btnExit"));
+        BtnRename.Content = KeyText("btnRename"); BtnView.Content = KeyText("btnView"); BtnEdit.Content = KeyText("btnEdit"); BtnCopy.Content = KeyText("btnCopy");
+        BtnMove.Content = KeyText("btnMove"); BtnNewFolder.Content = KeyText("btnNewFolder"); BtnDelete.Content = KeyText("btnDelete"); BtnExit.Content = KeyText("btnExit");
+        MenuSelection.Header = Loc.T("menuSelection"); MenuSelectAll.Header = Loc.T("cmdSelectAll"); MenuSelectNone.Header = Loc.T("cmdSelectNone");
+        MenuSelectExt.Header = Loc.T("cmdSelectExt"); MenuRightMarks.Header = Loc.T("optRightMarks");
+        MenuNewFile.Header = Loc.T("cmdNewFile"); MenuNewFolder.Header = Loc.T("ctxNewFolder");
+        MenuClipCut.Header = Loc.T("clipCut"); MenuClipCopy.Header = Loc.T("clipCopy"); MenuClipPaste.Header = Loc.T("clipPaste");
+        GoPath.Header = Loc.T("goPath"); MenuHelp.Header = Loc.T("menuHelp"); MenuShortcuts.Header = Loc.T("helpTitle");
         MenuSelectMask.Header = Loc.T("cmdSelectMask"); MenuDeselectMask.Header = Loc.T("cmdDeselectMask"); MenuInvert.Header = Loc.T("cmdInvert");
         MenuToggleHidden.Header = Loc.T("cmdToggleHidden"); MenuChecksum.Header = Loc.T("cmdChecksum"); MenuUndoRename.Header = Loc.T("cmdUndoRename");
         MenuSwap.Header = Loc.T("cmdSwap"); MenuEqual.Header = Loc.T("cmdEqual"); MenuPalette.Header = Loc.T("cmdPalette");
@@ -120,7 +124,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
-            File.WriteAllLines(StateFile, new[] { LeftPanel.CurrentPath, RightPanel.CurrentPath, Loc.Lang, Theme.Current, LeftPanel.ViewMode, RightPanel.ViewMode, MenuPreview.IsChecked ? "1" : "0", LeftPanel.GetTabsState(), RightPanel.GetTabsState(), MenuShowHidden.IsChecked ? "1" : "0" });
+            File.WriteAllLines(StateFile, new[] { LeftPanel.CurrentPath, RightPanel.CurrentPath, Loc.Lang, Theme.Current, LeftPanel.ViewMode, RightPanel.ViewMode, MenuPreview.IsChecked ? "1" : "0", LeftPanel.GetTabsState(), RightPanel.GetTabsState(), MenuShowHidden.IsChecked ? "1" : "0", MenuRightMarks.IsChecked ? "1" : "0" });
         }
         catch { }
     }
@@ -143,6 +147,8 @@ public partial class MainWindow : Window
                 case Key.F5: DoPack(); e.Handled = true; return;
                 case Key.F7: DoSearch(); e.Handled = true; return;
                 case Key.F9: DoUnpack(); e.Handled = true; return;
+                case Key.Add: _active.MarkSameExt(); e.Handled = true; return;
+                case Key.Enter when mods.HasFlag(ModifierKeys.Shift): _active.CalcFolderSizes(); e.Handled = true; return;
             }
         }
         if (mods == ModifierKeys.Control)
@@ -154,8 +160,19 @@ public partial class MainWindow : Window
                 case Key.W: _active.CloseCurrentTab(); e.Handled = true; return;
                 case Key.F: _active.ShowFilter(); e.Handled = true; return;
                 case Key.Tab: _active.CycleTab(1); e.Handled = true; return;
+                case Key.L: _active.EditPath(); e.Handled = true; return;
             }
+            if (!inText)
+                switch (key)
+                {
+                    case Key.A or Key.Add: _active.MarkAll(true); e.Handled = true; return;
+                    case Key.Subtract: _active.MarkAll(false); e.Handled = true; return;
+                    case Key.C: DoClip(cut: false); e.Handled = true; return;
+                    case Key.X: DoClip(cut: true); e.Handled = true; return;
+                    case Key.V: DoPaste(); e.Handled = true; return;
+                }
         }
+        if (mods == ModifierKeys.Shift && key == Key.F4) { DoNewFile(); e.Handled = true; return; }
         if (mods == ModifierKeys.Shift && key == Key.F10) { DoShellMenu(true); e.Handled = true; return; }
         if (mods == (ModifierKeys.Control | ModifierKeys.Shift))
         {
@@ -188,6 +205,7 @@ public partial class MainWindow : Window
             case Key.Tab:
                 Other.FocusList();
                 e.Handled = true; break;
+            case Key.F1: DoHelp(); e.Handled = true; break;
             case Key.F2: DoRename(); e.Handled = true; break;
             case Key.F3: DoOpen(edit: false); e.Handled = true; break;
             case Key.F4: DoOpen(edit: true); e.Handled = true; break;
@@ -198,7 +216,7 @@ public partial class MainWindow : Window
             case Key.Delete when !inText: DoDelete(); e.Handled = true; break;
             case Key.F10: Close(); e.Handled = true; break;
             case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
-                RefreshBoth(); e.Handled = true; break;
+                RefreshAll(); e.Handled = true; break;
         }
     }
 
@@ -210,7 +228,12 @@ public partial class MainWindow : Window
     private void NewFolder_Click(object s, RoutedEventArgs e) => DoNewFolder();
     private void Delete_Click(object s, RoutedEventArgs e) => DoDelete();
     private void Exit_Click(object s, RoutedEventArgs e) => Close();
-    private void Refresh_Click(object s, RoutedEventArgs e) => RefreshBoth();
+    private void Refresh_Click(object s, RoutedEventArgs e) => RefreshAll();
+    private void RefreshAll()
+    {
+        LeftPanel.ReloadDrives(); RightPanel.ReloadDrives();
+        RefreshBoth();
+    }
     private void Search_Click(object s, RoutedEventArgs e) => DoSearch();
     private void MultiRename_Click(object s, RoutedEventArgs e) => DoMultiRename();
     private void Pack_Click(object s, RoutedEventArgs e) => DoPack();
@@ -350,12 +373,12 @@ public partial class MainWindow : Window
 
         if (!ConfirmTransfer(sel, dst, move)) return;
 
-        Transfer(sel.Select(i => i.FullName).ToList(), dst.CurrentPath, move);
+        if (Transfer(sel.Select(i => i.FullName).ToList(), dst.CurrentPath, move)) src.MarkAll(false);
         src.Refresh(); dst.Refresh();
     }
 
-    /// <summary>Copiază sau mută căi într-un folder (folosit de F5/F6 și de drag &amp; drop).</summary>
-    private void Transfer(IList<string> paths, string dstDir, bool move)
+    /// <summary>Copiază sau mută căi într-un folder (folosit de F5/F6 și de drag &amp; drop). Întoarce false dacă s-a oprit.</summary>
+    private bool Transfer(IList<string> paths, string dstDir, bool move)
     {
         try
         {
@@ -382,9 +405,11 @@ public partial class MainWindow : Window
                     else VBFS.CopyFile(p, target, UIOption.AllDialogs);
                 }
             }
+            return true;
         }
         catch (OperationCanceledException) { /* anulat de utilizator */ }
         catch (Exception ex) { Error(ex); }
+        return false;
     }
 
     private void OnFilesDropped(object? sender, FilesDroppedArgs a)
@@ -445,6 +470,71 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Error(ex); }
     }
+
+    private void DoNewFile()
+    {
+        if (LocalOnly(false)) return;
+        string? name = InputDialog.Show(this, Loc.T("cmdNewFile"), Loc.T("newFilePrompt"), Loc.T("newFileDefault"));
+        if (string.IsNullOrWhiteSpace(name)) return;
+        string path = Path.Combine(_active.CurrentPath, name.Trim());
+        try
+        {
+            new FileStream(path, FileMode.CreateNew).Dispose();   // CreateNew: nu suprascrie niciodată
+            _active.Navigate(_active.CurrentPath, name.Trim());
+            Other.Refresh();
+            _active.FocusList();
+            DoOpen(edit: true);
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    // ---------- clipboard, compatibil cu Explorer ----------
+
+    private void DoClip(bool cut)
+    {
+        if (LocalOnly(false)) return;
+        var sel = _active.GetSelectedItems();
+        if (sel.Count == 0) return;
+        var data = new DataObject(DataFormats.FileDrop, sel.Select(i => i.FullName).ToArray());
+        data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes((int)(cut ? DragDropEffects.Move : DragDropEffects.Copy))));
+        try { Clipboard.SetDataObject(data, true); } catch (Exception ex) { Error(ex); }
+    }
+
+    private void DoPaste()
+    {
+        try
+        {
+            if (Clipboard.GetDataObject() is not { } data || data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } paths) return;
+            string dir = _active.CurrentPath;
+            if (_active.Remote is { } rfs) RemoteOps.Upload(this, rfs, paths, dir);
+            else
+            {
+                if (paths.Any(p => string.Equals(Path.GetDirectoryName(p.TrimEnd('\\')), dir, StringComparison.OrdinalIgnoreCase)))
+                {
+                    MessageBox.Show(this, Loc.T("sameFolder"), "Commander");
+                    return;
+                }
+                bool move = data.GetData("Preferred DropEffect") is MemoryStream ms && (ms.ReadByte() & (int)DragDropEffects.Move) != 0;
+                if (Transfer(paths, dir, move) && move) Clipboard.Clear();
+            }
+        }
+        catch (Exception ex) { Error(ex); }
+        RefreshBoth();
+        _active.FocusList();
+    }
+
+    private void DoHelp() => new ShortcutsWindow(this, AllCommands()).ShowDialog();
+
+    private void NewFile_Click(object s, RoutedEventArgs e) => DoNewFile();
+    private void ClipCut_Click(object s, RoutedEventArgs e) => DoClip(cut: true);
+    private void ClipCopy_Click(object s, RoutedEventArgs e) => DoClip(cut: false);
+    private void ClipPaste_Click(object s, RoutedEventArgs e) => DoPaste();
+    private void SelectAll_Click(object s, RoutedEventArgs e) => _active.MarkAll(true);
+    private void SelectNone_Click(object s, RoutedEventArgs e) => _active.MarkAll(false);
+    private void SelectExt_Click(object s, RoutedEventArgs e) => _active.MarkSameExt();
+    private void RightMarks_Click(object s, RoutedEventArgs e) => LeftPanel.RightClickMarks = RightPanel.RightClickMarks = MenuRightMarks.IsChecked;
+    private void GoPath_Click(object s, RoutedEventArgs e) => _active.EditPath();
+    private void Help_Click(object s, RoutedEventArgs e) => DoHelp();
 
     private void DoRename()
     {
@@ -560,13 +650,15 @@ public partial class MainWindow : Window
 
     // ---------- bară de iconițe, paletă, selecții, ascunse, sumă de control ----------
 
-    private static readonly System.Windows.Media.FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-
-    private static object IconText(string glyph, string text)
+    /// <summary>"F5 Copiere" cu tasta scoasă în evidență.</summary>
+    private static object KeyText(string key)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        sp.Children.Add(new TextBlock { Text = glyph, FontFamily = IconFont, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center });
-        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        var parts = Loc.T(key).Split(' ', 2);
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        var k = new TextBlock { Text = parts[0], FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 6, 0) };
+        k.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        sp.Children.Add(k);
+        sp.Children.Add(new TextBlock { Text = parts[1] });
         return sp;
     }
 
@@ -588,7 +680,7 @@ public partial class MainWindow : Window
         B("\uE72B", Loc.T("goBack"), () => _active.GoBack(), "Alt+←");
         B("\uE72A", Loc.T("goForward"), () => _active.GoForward(), "Alt+→");
         B("\uE74A", Loc.T("goUp"), () => _active.GoUp(), "Alt+↑");
-        B("\uE72C", Loc.T("menuRefresh"), RefreshBoth, "Ctrl+R");
+        B("\uE72C", Loc.T("menuRefresh"), RefreshAll, "Ctrl+R");
         B("\uE710", Loc.T("tabNew"), () => _active.NewTab(), "Ctrl+T");
         S();
         B("\uE8C8", Loc.T("ctxCopy"), () => DoCopyMove(false), "F5");
@@ -616,6 +708,7 @@ public partial class MainWindow : Window
         B("\uE89F", Loc.T("menuPreview"), TogglePreview, "Ctrl+Q");
         B("\u21C6", Loc.T("cmdSwap"), DoSwap, "Ctrl+U");
         B("\uE765", Loc.T("cmdPalette"), DoPalette, "Ctrl+Shift+P");
+        B("\uE897", Loc.T("helpTitle"), DoHelp, "F1");
     }
 
     private void CycleView() =>
@@ -631,10 +724,13 @@ public partial class MainWindow : Window
         C("menuSearch", "Alt+F7", DoSearch); C("menuPack", "Alt+F5", DoPack); C("menuUnpack", "Alt+F9", DoUnpack);
         C("menuCompare", "Ctrl+Shift+D", DoCompare); C("menuSync", "Ctrl+Shift+S", DoSync);
         C("cmdSelectMask", "Num +", () => DoMask(true)); C("cmdDeselectMask", "Num -", () => DoMask(false)); C("cmdInvert", "Num *", () => _active.InvertSelection());
+        C("cmdSelectAll", "Ctrl+A", () => _active.MarkAll(true)); C("cmdSelectNone", "Ctrl+Num -", () => _active.MarkAll(false)); C("cmdSelectExt", "Alt+Num +", () => _active.MarkSameExt());
+        C("clipCopy", "Ctrl+C", () => DoClip(false)); C("clipCut", "Ctrl+X", () => DoClip(true)); C("clipPaste", "Ctrl+V", DoPaste);
+        C("cmdNewFile", "Shift+F4", DoNewFile); C("goPath", "Ctrl+L", () => _active.EditPath()); C("helpTitle", "F1", DoHelp);
         C("cmdToggleHidden", "Ctrl+Shift+H", DoToggleHidden);
         C("cmdShowHidden", "Ctrl+H", ToggleShowHidden);
         C("cmdChecksum", "Ctrl+Shift+K", DoChecksum); C("cmdSwap", "Ctrl+U", DoSwap); C("cmdEqual", "", DoEqual);
-        C("cmdFolderSizes", "Space", () => _active.CalcFolderSizes(true)); C("cmdCopyPath", "Ctrl+Shift+C", DoCopyPath);
+        C("cmdFolderSizes", "Alt+Shift+Enter", () => _active.CalcFolderSizes()); C("cmdCopyPath", "Ctrl+Shift+C", DoCopyPath);
         C("cmdReveal", "", DoReveal); C("cmdTerminal", "", DoTerminal); C("ctxProps", "", DoProperties); C("ctxShell", "Shift+F10", () => DoShellMenu(false));
         C("menuConnect", "Ctrl+N", DoConnect); C("menuDisconnect", "", () => _active.Disconnect());
         C("goBack", "Alt+←", () => _active.GoBack()); C("goForward", "Alt+→", () => _active.GoForward()); C("goUp", "Alt+↑", () => _active.GoUp());
@@ -644,7 +740,7 @@ public partial class MainWindow : Window
         C("viewList", "Ctrl+2", () => SetView("list"));
         C("viewIcons", "Ctrl+3", () => SetView("icons"));
         C("menuPreview", "Ctrl+Q", TogglePreview);
-        C("menuRefresh", "Ctrl+R", RefreshBoth);
+        C("menuRefresh", "Ctrl+R", RefreshAll);
         foreach (var id in Theme.Ids)
         {
             l.Add(new PaletteCmd(Loc.T("menuTheme") + ": " + Loc.T("theme_" + id), "", () => { Theme.Apply(id); ApplyLanguage(); }));
@@ -793,13 +889,16 @@ public partial class MainWindow : Window
         if (dst.IsRemote)
         {
             // la mutare se șterg doar sursele copiate complet; cele sărite rămân
-            var done = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
-            if (move) Recycle(sel.Where(i => done.Contains(i.FullName)).ToList());
+            var paths = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
+            var done = sel.Where(i => paths.Contains(i.FullName)).ToList();
+            if (move) Recycle(done);
+            foreach (var it in done) it.Marked = false;
         }
         else
         {
             var done = RemoteOps.Download(this, src.Remote!, sel, dst.CurrentPath);
             if (move && done.Count > 0) RemoteOps.DeleteRemote(this, src.Remote!, done);
+            foreach (var it in done) it.Marked = false;
         }
         src.Refresh(); dst.Refresh();
     }
@@ -814,7 +913,7 @@ public partial class MainWindow : Window
     private void TabClose_Click(object s, RoutedEventArgs e) => _active.CloseCurrentTab();
     private void TabNext_Click(object s, RoutedEventArgs e) => _active.CycleTab(1);
     private void TabPrev_Click(object s, RoutedEventArgs e) => _active.CycleTab(-1);
-    private void FolderSizes_Click(object s, RoutedEventArgs e) { _active.CalcFolderSizes(true); _active.FocusList(); }
+    private void FolderSizes_Click(object s, RoutedEventArgs e) { _active.CalcFolderSizes(); _active.FocusList(); }
     private void CopyPath_Click(object s, RoutedEventArgs e) => DoCopyPath();
     private void Reveal_Click(object s, RoutedEventArgs e) => DoReveal();
     private void Terminal_Click(object s, RoutedEventArgs e) => DoTerminal();
@@ -867,6 +966,10 @@ public partial class MainWindow : Window
         }
         m.Items.Add(Mi("ctxOpen", () => _active.OpenCurrent(), "Enter"));
         m.Items.Add(Mi("ctxEdit", () => DoOpen(true), "F4"));
+        m.Items.Add(new Separator());
+        m.Items.Add(Mi("clipCut", () => DoClip(true), "Ctrl+X"));
+        m.Items.Add(Mi("clipCopy", () => DoClip(false), "Ctrl+C"));
+        m.Items.Add(Mi("clipPaste", DoPaste, "Ctrl+V"));
         m.Items.Add(new Separator());
         m.Items.Add(Mi("ctxCopy", () => DoCopyMove(false), "F5"));
         m.Items.Add(Mi("ctxMove", () => DoCopyMove(true), "F6"));

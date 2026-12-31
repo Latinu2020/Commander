@@ -2,6 +2,8 @@
 
 Two-pane file manager for Windows (C# / WPF, .NET 8), inspired by Total Commander.
 
+- Total Commander style marking: right-click marks, right-drag marks a range, hold for the menu; Insert / Space / Shift+arrows, Ctrl+click, Shift+click
+- Clickable path, drive buttons, Explorer-compatible cut/copy/paste, new file (Shift+F4), shortcut list (F1)
 - Tabs, history, quick filter, folder sizes, drag & drop
 - FTP / FTPS / SFTP panels, folder synchronization, multi-rename, search, zip
 - Preview pane, bookmarks, views (details/list/icons)
