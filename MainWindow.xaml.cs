@@ -882,12 +882,14 @@ public partial class MainWindow : Window
 
         if (dst.IsRemote)
         {
-            bool ok = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
-            if (ok && move)
+            // la mutare se șterg doar sursele copiate complet; cele sărite rămân
+            var paths = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
+            var done = sel.Where(i => paths.Contains(i.FullName)).ToList();
+            if (move)
             {
                 try
                 {
-                    foreach (var it in sel)
+                    foreach (var it in done)
                     {
                         if (it.IsDir) VBFS.DeleteDirectory(it.FullName, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                         else VBFS.DeleteFile(it.FullName, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
@@ -896,13 +898,13 @@ public partial class MainWindow : Window
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { Error(ex); }
             }
-            if (ok) src.MarkAll(false);
+            foreach (var it in done) it.Marked = false;
         }
         else
         {
-            bool ok = RemoteOps.Download(this, src.Remote!, sel, dst.CurrentPath);
-            if (ok && move) RemoteOps.DeleteRemote(this, src.Remote!, sel);
-            if (ok) src.MarkAll(false);
+            var done = RemoteOps.Download(this, src.Remote!, sel, dst.CurrentPath);
+            if (move && done.Count > 0) RemoteOps.DeleteRemote(this, src.Remote!, done);
+            foreach (var it in done) it.Marked = false;
         }
         src.Refresh(); dst.Refresh();
     }
