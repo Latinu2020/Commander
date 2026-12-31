@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Commander"
-        Title="Commander" Width="1180" Height="720" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI"
+        Title="Commander" Width="1180" Height="720" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" UseLayoutRounding="True"
         Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
@@ -12,10 +12,28 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Menu Grid.Row="0" Focusable="False">
+        <Menu Grid.Row="0" Focusable="False" Padding="5,3">
             <MenuItem x:Name="MenuFile">
+                <MenuItem x:Name="MenuNewFile" InputGestureText="Shift+F4" Click="NewFile_Click"/>
+                <MenuItem x:Name="MenuNewFolder" InputGestureText="F7" Click="NewFolder_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuClipCut" InputGestureText="Ctrl+X" Click="ClipCut_Click"/>
+                <MenuItem x:Name="MenuClipCopy" InputGestureText="Ctrl+C" Click="ClipCopy_Click"/>
+                <MenuItem x:Name="MenuClipPaste" InputGestureText="Ctrl+V" Click="ClipPaste_Click"/>
+                <Separator/>
                 <MenuItem x:Name="MenuRefresh" InputGestureText="Ctrl+R" Click="Refresh_Click"/>
                 <MenuItem x:Name="MenuExit" InputGestureText="F10" Click="Exit_Click"/>
+            </MenuItem>
+            <MenuItem x:Name="MenuSelection">
+                <MenuItem x:Name="MenuSelectAll" InputGestureText="Ctrl+A" Click="SelectAll_Click"/>
+                <MenuItem x:Name="MenuSelectNone" InputGestureText="Ctrl+Num -" Click="SelectNone_Click"/>
+                <MenuItem x:Name="MenuInvert" InputGestureText="Num *" Click="Invert_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuSelectMask" InputGestureText="Num +" Click="SelectMask_Click"/>
+                <MenuItem x:Name="MenuDeselectMask" InputGestureText="Num -" Click="DeselectMask_Click"/>
+                <MenuItem x:Name="MenuSelectExt" InputGestureText="Alt+Num +" Click="SelectExt_Click"/>
+                <Separator/>
+                <MenuItem x:Name="MenuRightMarks" IsCheckable="True" IsChecked="True" Click="RightMarks_Click"/>
             </MenuItem>
             <MenuItem x:Name="MenuCommands">
                 <MenuItem x:Name="MenuSearch" InputGestureText="Alt+F7" Click="Search_Click"/>
@@ -27,10 +45,6 @@
                 <MenuItem x:Name="MenuCompare" InputGestureText="Ctrl+Shift+D" Click="Compare_Click"/>
                 <MenuItem x:Name="MenuSync" InputGestureText="Ctrl+Shift+S" Click="Sync_Click"/>
                 <Separator/>
-                <MenuItem x:Name="MenuSelectMask" InputGestureText="Num +" Click="SelectMask_Click"/>
-                <MenuItem x:Name="MenuDeselectMask" InputGestureText="Num -" Click="DeselectMask_Click"/>
-                <MenuItem x:Name="MenuInvert" InputGestureText="Num *" Click="Invert_Click"/>
-                <Separator/>
                 <MenuItem x:Name="MenuToggleHidden" InputGestureText="Ctrl+Shift+H" Click="ToggleHidden_Click"/>
                 <MenuItem x:Name="MenuChecksum" InputGestureText="Ctrl+Shift+K" Click="Checksum_Click"/>
                 <MenuItem x:Name="MenuUndoRename" InputGestureText="Ctrl+Z" Click="UndoRename_Click"/>
@@ -38,7 +52,7 @@
                 <MenuItem x:Name="MenuEqual" Click="Equal_Click"/>
                 <MenuItem x:Name="MenuPalette" InputGestureText="Ctrl+Shift+P" Click="Palette_Click"/>
                 <Separator/>
-                <MenuItem x:Name="MenuFolderSizes" InputGestureText="Space" Click="FolderSizes_Click"/>
+                <MenuItem x:Name="MenuFolderSizes" InputGestureText="Alt+Shift+Enter" Click="FolderSizes_Click"/>
                 <MenuItem x:Name="MenuCopyPath" InputGestureText="Ctrl+Shift+C" Click="CopyPath_Click"/>
                 <MenuItem x:Name="MenuReveal" Click="Reveal_Click"/>
                 <MenuItem x:Name="MenuTerminal" Click="Terminal_Click"/>
@@ -64,6 +78,7 @@
                 <MenuItem x:Name="GoForward" InputGestureText="Alt+Right" Click="GoForward_Click"/>
                 <MenuItem x:Name="GoUp" InputGestureText="Alt+Up" Click="GoUp_Click"/>
                 <Separator/>
+                <MenuItem x:Name="GoPath" InputGestureText="Ctrl+L" Click="GoPath_Click"/>
                 <MenuItem x:Name="GoFilter" InputGestureText="Ctrl+F" Click="GoFilter_Click"/>
             </MenuItem>
             <MenuItem x:Name="MenuTabs">
@@ -79,14 +94,17 @@
                 <MenuItem x:Name="LangEn" Header="English" IsCheckable="True" Click="LangEn_Click"/>
                 <MenuItem x:Name="LangRo" Header="Română" IsCheckable="True" Click="LangRo_Click"/>
             </MenuItem>
+            <MenuItem x:Name="MenuHelp">
+                <MenuItem x:Name="MenuShortcuts" InputGestureText="F1" Click="Help_Click"/>
+            </MenuItem>
         </Menu>
 
-        <Border x:Name="ToolbarHost" Grid.Row="1" Padding="5,3" BorderThickness="0,1,0,1"
+        <Border x:Name="ToolbarHost" Grid.Row="1" Padding="6,3" BorderThickness="0,0,0,1"
                 Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource Line}">
-            <StackPanel x:Name="Toolbar" Orientation="Horizontal"/>
+            <WrapPanel x:Name="Toolbar"/>
         </Border>
 
-        <Grid Grid.Row="2" Margin="3">
+        <Grid Grid.Row="2" Margin="8,8,8,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition x:Name="SplitCol" Width="0"/>
@@ -99,22 +117,22 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <local:FilePanel x:Name="LeftPanel" Grid.Column="0"/>
-                <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+                <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent"/>
                 <local:FilePanel x:Name="RightPanel" Grid.Column="2"/>
             </Grid>
-            <GridSplitter x:Name="PreviewSplit" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
+            <GridSplitter x:Name="PreviewSplit" Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
             <local:PreviewPane x:Name="Preview" Grid.Column="2" Visibility="Collapsed"/>
         </Grid>
 
-        <UniformGrid Grid.Row="3" Rows="1" Margin="3,0,3,3">
-            <Button x:Name="BtnRename" Focusable="False" Margin="1" Padding="0,5" Click="Rename_Click"/>
-            <Button x:Name="BtnView" Focusable="False" Margin="1" Padding="0,5" Click="View_Click"/>
-            <Button x:Name="BtnEdit" Focusable="False" Margin="1" Padding="0,5" Click="Edit_Click"/>
-            <Button x:Name="BtnCopy" Focusable="False" Margin="1" Padding="0,5" Click="Copy_Click"/>
-            <Button x:Name="BtnMove" Focusable="False" Margin="1" Padding="0,5" Click="Move_Click"/>
-            <Button x:Name="BtnNewFolder" Focusable="False" Margin="1" Padding="0,5" Click="NewFolder_Click"/>
-            <Button x:Name="BtnDelete" Focusable="False" Margin="1" Padding="0,5" Click="Delete_Click"/>
-            <Button x:Name="BtnExit" Focusable="False" Margin="1" Padding="0,5" Click="Exit_Click"/>
+        <UniformGrid Grid.Row="3" Rows="1" Margin="6,0,6,7">
+            <Button x:Name="BtnRename" Focusable="False" Margin="2,0" Padding="0,6" Click="Rename_Click"/>
+            <Button x:Name="BtnView" Focusable="False" Margin="2,0" Padding="0,6" Click="View_Click"/>
+            <Button x:Name="BtnEdit" Focusable="False" Margin="2,0" Padding="0,6" Click="Edit_Click"/>
+            <Button x:Name="BtnCopy" Focusable="False" Margin="2,0" Padding="0,6" Click="Copy_Click"/>
+            <Button x:Name="BtnMove" Focusable="False" Margin="2,0" Padding="0,6" Click="Move_Click"/>
+            <Button x:Name="BtnNewFolder" Focusable="False" Margin="2,0" Padding="0,6" Click="NewFolder_Click"/>
+            <Button x:Name="BtnDelete" Focusable="False" Margin="2,0" Padding="0,6" Click="Delete_Click"/>
+            <Button x:Name="BtnExit" Focusable="False" Margin="2,0" Padding="0,6" Click="Exit_Click"/>
         </UniformGrid>
     </Grid>
 </Window>

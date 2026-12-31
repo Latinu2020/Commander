@@ -7,11 +7,15 @@
     <UserControl.Resources>
         <Style x:Key="DetailsItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Padding" Value="2,1"/>
+            <Setter Property="Padding" Value="0,2"/>
             <EventSetter Event="MouseDoubleClick" Handler="Item_DoubleClick"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource FgDim}"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsDir}" Value="True"><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                <DataTrigger Binding="{Binding Marked}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Mark}"/>
+                    <Setter Property="Background" Value="{DynamicResource MarkBg}"/>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="TileItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource TileItemBase}">
@@ -19,16 +23,31 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsHidden}" Value="True"><Setter Property="Foreground" Value="{DynamicResource FgDim}"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsDir}" Value="True"><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                <DataTrigger Binding="{Binding Marked}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Mark}"/>
+                    <Setter Property="Background" Value="{DynamicResource MarkBg}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- bara din stânga unui element marcat: se vede și sub cursor, și fără culori -->
+        <Style x:Key="MarkBar" TargetType="Border">
+            <Setter Property="Width" Value="3"/>
+            <Setter Property="CornerRadius" Value="1.5"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Marked}" Value="True"><Setter Property="Background" Value="{DynamicResource Mark}"/></DataTrigger>
             </Style.Triggers>
         </Style>
         <DataTemplate x:Key="ListItemTemplate">
             <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource MarkBar}"/>
                 <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,5,0"/>
                 <TextBlock Text="{Binding FileName}" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="IconItemTemplate">
             <StackPanel Width="92">
+                <Border Style="{StaticResource MarkBar}" Width="32" Height="3" Margin="0,0,0,3" HorizontalAlignment="Center"/>
                 <Image Source="{Binding LargeIcon}" Width="32" Height="32" HorizontalAlignment="Center"/>
                 <TextBlock Text="{Binding FileName}" TextWrapping="Wrap" TextAlignment="Center" TextTrimming="CharacterEllipsis"
                            MaxHeight="34" Margin="0,4,0,0"/>
@@ -38,9 +57,11 @@
         <ItemsPanelTemplate x:Key="IconPanel"><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
     </UserControl.Resources>
 
-    <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" Background="{DynamicResource Bg}">
+    <Border x:Name="Frame" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="7" Background="{DynamicResource Bg}"
+            SnapsToDevicePixels="True" PreviewMouseRightButtonUp="Frame_RUp" LostMouseCapture="Frame_LostCapture">
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -48,32 +69,44 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Background="{DynamicResource BgAlt}">
+            <Grid Grid.Row="0" Margin="6,5,10,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <WrapPanel x:Name="DriveBar"/>
+                <TextBlock x:Name="FreeText" Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="11.5" Foreground="{DynamicResource FgDim}"/>
+            </Grid>
+
+            <Border Grid.Row="1" Margin="0,4,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1" Background="{DynamicResource BgAlt}">
                 <StackPanel x:Name="TabBar" Orientation="Horizontal"/>
             </Border>
 
-            <Grid Grid.Row="2" x:Name="FilterRow" Margin="2,0,2,2" Visibility="Collapsed">
+            <Grid Grid.Row="2" Margin="6,5" Height="28">
+                <Border x:Name="CrumbBar" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5"
+                        Cursor="IBeam" MouseLeftButtonDown="CrumbBar_Down">
+                    <ScrollViewer x:Name="CrumbScroll" Margin="2,0" HorizontalAlignment="Left" Cursor="Arrow" Focusable="False"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="Crumbs" Orientation="Horizontal"/>
+                    </ScrollViewer>
+                </Border>
+                <TextBox x:Name="PathBox" VerticalContentAlignment="Center" Padding="6,2" Visibility="Collapsed"
+                         PreviewKeyDown="PathBox_KeyDown" LostKeyboardFocus="PathBox_LostFocus"/>
+            </Grid>
+
+            <Grid Grid.Row="3" x:Name="FilterRow" Margin="6,0,6,5" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="FilterLabel" VerticalAlignment="Center" Margin="2,0,6,0" Foreground="{DynamicResource FgDim}"/>
-                <TextBox x:Name="FilterBox" Grid.Column="1" Padding="3,2" TextChanged="FilterBox_TextChanged" PreviewKeyDown="FilterBox_KeyDown"/>
+                <TextBox x:Name="FilterBox" Grid.Column="1" Padding="4,3" TextChanged="FilterBox_TextChanged" PreviewKeyDown="FilterBox_KeyDown"/>
             </Grid>
 
-            <Grid Grid.Row="1" Margin="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <ComboBox x:Name="DriveBox" Width="70" Margin="0,0,3,0" SelectionChanged="DriveBox_Changed"/>
-                <TextBox x:Name="PathBox" Grid.Column="1" VerticalContentAlignment="Center" Padding="3,2"
-                         PreviewKeyDown="PathBox_KeyDown"/>
-            </Grid>
-
-            <ListView x:Name="List" Grid.Row="3" SelectionMode="Extended" BorderThickness="0,1,0,1"
+            <ListView x:Name="List" Grid.Row="4" SelectionMode="Single" BorderThickness="0,1,0,1"
                       PreviewMouseLeftButtonDown="List_LDown" PreviewMouseLeftButtonUp="List_LUp" PreviewMouseMove="List_Move"
                       PreviewMouseRightButtonDown="List_RDown"
+                      ContextMenuOpening="List_MenuOpening" SizeChanged="List_SizeChanged"
                       ItemContainerStyle="{StaticResource DetailsItemStyle}"
                       PreviewKeyDown="List_PreviewKeyDown" SelectionChanged="List_SelectionChanged"
                       GridViewColumnHeader.Click="Header_Click"
@@ -82,37 +115,36 @@
                       TextSearch.TextPath="Name">
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
-                        <GridViewColumn Header="Nume" Width="240">
+                        <GridViewColumn Width="240">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,5,0"/>
-                                        <TextBlock Text="{Binding Name}"/>
-                                    </StackPanel>
+                                    <DockPanel Margin="-4,0,0,0">
+                                        <Border Style="{StaticResource MarkBar}"/>
+                                        <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="Ext" Width="55" DisplayMemberBinding="{Binding Ext}"/>
-                        <GridViewColumn Header="Mărime" Width="80">
+                        <GridViewColumn Width="60" DisplayMemberBinding="{Binding Ext}"/>
+                        <GridViewColumn Width="85">
+                            <GridViewColumn.HeaderContainerStyle>
+                                <Style TargetType="GridViewColumnHeader" BasedOn="{StaticResource {x:Type GridViewColumnHeader}}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Right"/>
+                                </Style>
+                            </GridViewColumn.HeaderContainerStyle>
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding SizeText}" TextAlignment="Right"/>
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="Data" Width="125" DisplayMemberBinding="{Binding DateText}"/>
+                        <GridViewColumn Width="130" DisplayMemberBinding="{Binding DateText}"/>
                     </GridView>
                 </ListView.View>
             </ListView>
 
-            <Grid Grid.Row="4" Margin="4,2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="StatusText"/>
-                <TextBlock x:Name="FreeText" Grid.Column="1" Foreground="{DynamicResource FgDim}"/>
-            </Grid>
+            <TextBlock x:Name="StatusText" Grid.Row="5" Margin="10,5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FgDim}"/>
         </Grid>
     </Border>
 </UserControl>

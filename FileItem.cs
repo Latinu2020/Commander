@@ -22,6 +22,14 @@ public sealed class FileItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SizeText)));
     }
 
+    private bool _marked;
+    /// <summary>Marcat pentru operații (F5, F6, F8...); independent de cursor.</summary>
+    public bool Marked
+    {
+        get => _marked;
+        set { if (_marked == value) return; _marked = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Marked))); }
+    }
+
     public string Name { get; }          // nume afișat (fără extensie pentru fișiere)
     public string FileName { get; }      // nume complet cu extensie
     public string FullName { get; }
