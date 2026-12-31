@@ -47,11 +47,7 @@ public sealed class FileItem : INotifyPropertyChanged
         if (info is FileInfo fi)
         {
             Size = fi.Length;
-            var ext = Path.GetExtension(FileName);
-            var name = Path.GetFileNameWithoutExtension(FileName);
-            if (name.Length == 0) { name = FileName; ext = ""; }
-            Name = name;
-            Ext = ext.TrimStart('.');
+            (Name, Ext) = SplitName(FileName);
         }
         else { Name = FileName; Ext = ""; }
     }
@@ -66,12 +62,16 @@ public sealed class FileItem : INotifyPropertyChanged
         if (!e.IsDir)
         {
             Size = e.Size;
-            var ext = Path.GetExtension(e.Name);
-            var name = Path.GetFileNameWithoutExtension(e.Name);
-            if (name.Length == 0) { name = e.Name; ext = ""; }
-            Name = name; Ext = ext.TrimStart('.');
+            (Name, Ext) = SplitName(e.Name);
         }
         else { Name = e.Name; Ext = ""; }
+    }
+
+    /// <summary>Un nume care începe cu punct și nu are altă extensie (.gitignore) rămâne întreg.</summary>
+    private static (string Name, string Ext) SplitName(string fileName)
+    {
+        var name = Path.GetFileNameWithoutExtension(fileName);
+        return name.Length == 0 ? (fileName, "") : (name, Path.GetExtension(fileName).TrimStart('.'));
     }
 
     public static FileItem FromRemote(string dir, RemoteEntry e) => new(dir, e);

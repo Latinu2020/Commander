@@ -133,34 +133,32 @@ public partial class FilePanel : UserControl
 
     private bool Commit(List<FileItem> list, string newPath, string? select, bool record)
     {
+        string old = CurrentPath;
+        _items = list;
+        CurrentPath = newPath;
+        bool changed = !string.Equals(old, CurrentPath, StringComparison.OrdinalIgnoreCase);
+
+        var tab = _tabs[_cur];
+        if (changed)
         {
-            string old = CurrentPath;
-            _items = list;
-            CurrentPath = newPath;
-            bool changed = !string.Equals(old, CurrentPath, StringComparison.OrdinalIgnoreCase);
-
-            var tab = _tabs[_cur];
-            if (changed)
+            if (record && old != "")
             {
-                if (record && old != "")
-                {
-                    tab.Back.Add(old);
-                    if (tab.Back.Count > 100) tab.Back.RemoveAt(0);
-                    tab.Fwd.Clear();
-                }
-                _sizeCts.Cancel();
-                _sizeCts = new CancellationTokenSource();
-                ResetFilter();
+                tab.Back.Add(old);
+                if (tab.Back.Count > 100) tab.Back.RemoveAt(0);
+                tab.Fwd.Clear();
             }
-            tab.Path = CurrentPath;
-
-            PathBox.Text = CurrentPath;
-            SyncDrive();
-            ApplySort(select);
-            UpdateFree();
-            BuildTabs();
-            return true;
+            _sizeCts.Cancel();
+            _sizeCts = new CancellationTokenSource();
+            ResetFilter();
         }
+        tab.Path = CurrentPath;
+
+        PathBox.Text = CurrentPath;
+        SyncDrive();
+        ApplySort(select);
+        UpdateFree();
+        BuildTabs();
+        return true;
     }
 
     /// <summary>Conectează acest tab la un server; întoarce false dacă nu merge.</summary>
@@ -376,7 +374,7 @@ public partial class FilePanel : UserControl
     public void SetSort(string key)
     {
         if (key == _sortKey) _asc = !_asc; else { _sortKey = key; _asc = true; }
-        ApplySort(Current is { IsParent: false } c ? c.FileName : null);
+        ApplySort(CurrentName);
     }
 
     /// <summary>details = coloane; list = coloane de nume; icons = pictograme mari.</summary>
@@ -416,17 +414,12 @@ public partial class FilePanel : UserControl
         if (hadFocus) FocusList();
     }
 
-    public void SelectByName(string name) => ApplySort(name);
-
     private void Header_Click(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is not GridViewColumnHeader h || h.Column == null) return;
         int col = _grid.Columns.IndexOf(h.Column);
         if (col < 0) return;
-        string key = new[] { "Name", "Ext", "Size", "Date" }[col];
-        if (key == _sortKey) _asc = !_asc; else { _sortKey = key; _asc = true; }
-        var keep = List.SelectedItems.Cast<FileItem>().Select(i => i.FileName).ToList();
-        ApplySort(keep.FirstOrDefault());
+        SetSort(new[] { "Name", "Ext", "Size", "Date" }[col]);
     }
 
     private void ApplySort(string? select)
@@ -475,14 +468,17 @@ public partial class FilePanel : UserControl
     {
         if (show == ShowHidden) return;
         ShowHidden = show;
-        ApplySort(Current is { IsParent: false } c ? c.FileName : null);
+        ApplySort(CurrentName);
     }
+
+    private static Regex MaskRegex(string mask) =>
+        new("^" + Regex.Escape(mask).Replace("\\*", ".*").Replace("\\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Selectează/deselectează fișierele care se potrivesc cu masca (ex. *.jpg;*.png).</summary>
     public void SelectMask(string masks, bool select)
     {
         var rx = masks.Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(m => new Regex("^" + Regex.Escape(m).Replace("\\*", ".*").Replace("\\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToList();
+            .Select(MaskRegex).ToList();
         if (rx.Count == 0) return;
         foreach (var i in Items.Where(i => !i.IsDir && rx.Any(r => r.IsMatch(i.FileName))))
         {
@@ -521,16 +517,16 @@ public partial class FilePanel : UserControl
         if (_suppressFilter) return;
         _filter = FilterBox.Text.Trim();
         _filterRx = _filter.Contains('*') || _filter.Contains('?')
-            ? new Regex("^" + Regex.Escape(_filter).Replace("\\*", ".*").Replace("\\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            ? MaskRegex(_filter)
             : null;
-        ApplySort(Current is { IsParent: false } c ? c.FileName : null);
+        ApplySort(CurrentName);
     }
 
     private void FilterBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            var name = Current is { IsParent: false } c ? c.FileName : null;
+            var name = CurrentName;
             ResetFilter();
             ApplySort(name);
             FocusList();
@@ -583,6 +579,7 @@ public partial class FilePanel : UserControl
         List.SelectedItems.Cast<FileItem>().Where(i => !i.IsParent).ToList();
 
     public FileItem? Current => List.SelectedItem as FileItem;
+    private string? CurrentName => Current is { IsParent: false } c ? c.FileName : null;
 
     public List<FileItem> Items => List.Items.Cast<FileItem>().Where(i => !i.IsParent).ToList();
 

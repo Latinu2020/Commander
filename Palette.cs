@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -54,13 +53,7 @@ internal sealed class CommandPalette : Window
         Loaded += (_, _) => { Filter(); _box.Focus(); };
     }
 
-    private static string Norm(string s)
-    {
-        var sb = new StringBuilder();
-        foreach (char c in s.ToLowerInvariant().Normalize(NormalizationForm.FormD))
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
-        return sb.ToString();
-    }
+    private static string Norm(string s) => MultiRenameWindow.StripDiacritics(s.ToLowerInvariant());
 
     private void Filter()
     {

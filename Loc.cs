@@ -145,7 +145,7 @@ public static class Loc
         ["cmdPalette"] = ("Command palette…", "Paleta de comenzi…"),
         ["tipHidden"] = ("Hide / unhide (Hidden attribute)", "Ascunde / arată (atributul Hidden)"),
         ["ctxHide"] = ("Hide / unhide", "Ascunde / arată"),
-["close"] = ("Close", "Închide"), ["ok"] = ("OK", "OK"), ["cancel"] = ("Cancel", "Anulare"),
+        ["close"] = ("Close", "Închide"), ["ok"] = ("OK", "OK"), ["cancel"] = ("Cancel", "Anulare"),
 
         ["searchTitle"] = ("Search in {0}", "Căutare în {0}"),
         ["lblMask"] = ("Name (e.g. *.pdf; *.txt):", "Nume (ex. *.pdf; *.txt):"),
@@ -155,10 +155,6 @@ public static class Loc
         ["searchDone"] = ("Done: {0} found.", "Gata: {0} găsite."), ["searchStopped"] = ("Stopped: {0} found.", "Oprit: {0} găsite."),
 
         ["mrTitle"] = ("Multi-rename", "Redenumire în masă"),
-        
-        
-        
-        
         ["mrApply"] = ("Rename", "Redenumește"),
         ["mrInvalid"] = ("invalid name", "nume invalid"), ["mrDup"] = ("duplicate name", "nume duplicat"),
         ["mrExists"] = ("already exists", "există deja"),
