@@ -792,13 +792,14 @@ public partial class MainWindow : Window
 
         if (dst.IsRemote)
         {
-            bool ok = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
-            if (ok && move) Recycle(sel);
+            // la mutare se șterg doar sursele copiate complet; cele sărite rămân
+            var done = RemoteOps.Upload(this, dst.Remote!, sel.Select(i => i.FullName).ToList(), dst.CurrentPath);
+            if (move) Recycle(sel.Where(i => done.Contains(i.FullName)).ToList());
         }
         else
         {
-            bool ok = RemoteOps.Download(this, src.Remote!, sel, dst.CurrentPath);
-            if (ok && move) RemoteOps.DeleteRemote(this, src.Remote!, sel);
+            var done = RemoteOps.Download(this, src.Remote!, sel, dst.CurrentPath);
+            if (move && done.Count > 0) RemoteOps.DeleteRemote(this, src.Remote!, done);
         }
         src.Refresh(); dst.Refresh();
     }

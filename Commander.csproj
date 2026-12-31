@@ -14,8 +14,10 @@
     <Company>Commander</Company>
     <Description>Two-pane file manager</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RemoteOpsCheck" />
     <PackageReference Include="FluentFTP" Version="55.1.0" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
   </ItemGroup>
