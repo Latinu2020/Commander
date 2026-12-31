@@ -100,6 +100,7 @@ public static class Loc
         ["hostKeyNew"] = ("The server {0} is not known yet.\n\nKey type: {1}\nFingerprint: {2}\n\nTrust this server and continue?", "Serverul {0} nu este cunoscut încă.\n\nTip cheie: {1}\nAmprentă: {2}\n\nAi încredere în acest server și continui?"),
         ["hostKeyChanged"] = ("WARNING: the key of {0} has changed. Someone may be intercepting the connection. Connection refused.", "ATENȚIE: cheia serverului {0} s-a schimbat. Cineva ar putea intercepta conexiunea. Conexiune refuzată."),
         ["xferConflict"] = ("{0} item(s) already exist at the destination.\n\nYes = overwrite, No = skip them, Cancel = stop.", "{0} element(e) există deja la destinație.\n\nDa = suprascrie, Nu = sari peste ele, Anulare = oprește."),
+        ["xferBadName"] = ("Refused: the server sent a name that is not a valid file name on Windows: \"{0}\"", "Refuzat: serverul a trimis un nume care nu este un nume de fișier valid în Windows: \"{0}\""),
         ["xferUpload"] = ("Uploading…", "Se încarcă…"), ["xferDownload"] = ("Downloading…", "Se descarcă…"),
         ["xferDelete"] = ("Deleting…", "Se șterge…"), ["xferOpen"] = ("Fetching file…", "Se aduce fișierul…"),
         ["deleteAskRemote"] = ("Permanently delete {0} from the server? This cannot be undone.", "Ștergi definitiv {0} de pe server? Nu se poate anula."),

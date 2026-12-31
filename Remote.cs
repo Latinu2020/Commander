@@ -389,68 +389,93 @@ internal static class RemoteOps
         return true;
     }
 
-    public static bool Upload(Window owner, IRemoteFs fs, IList<string> paths, string remoteDir)
+    /// <summary>Calea locală pentru un nume venit de la server; refuză orice nu e un nume simplu de fișier.</summary>
+    internal static string LocalPath(string dir, string name)
+    {
+        // \ / : explicit, ca regula să nu depindă de platformă; \\.\ = nume rezervat Windows (NUL, CON…), unde datele s-ar pierde
+        if (name.Trim(' ', '.').Length == 0 || name.IndexOfAny(['\\', '/', ':']) >= 0
+            || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || Path.GetFullPath(name).StartsWith(@"\\.\", StringComparison.Ordinal))
+            throw new IOException(Loc.F("xferBadName", name));
+        return Path.Combine(dir, name);
+    }
+
+    /// <summary>Întoarce căile urcate complet (fără nimic sărit); la eroare sau anulare, lista e goală.</summary>
+    public static List<string> Upload(Window owner, IRemoteFs fs, IList<string> paths, string remoteDir)
     {
         HashSet<string> existing;
         try { existing = fs.List(remoteDir).Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); }
-        catch (Exception ex) { ShowError(owner, ex); return false; }
+        catch (Exception ex) { ShowError(owner, ex); return []; }
         int conflicts = paths.Count(p => existing.Contains(Path.GetFileName(p.TrimEnd('\\'))));
-        if (!Conflicts(owner, conflicts, out bool overwrite)) return false;
+        if (!Conflicts(owner, conflicts, out bool overwrite)) return [];
 
+        var done = new List<string>();
         var err = TransferWindow.Run(owner, Loc.T("xferUpload"), (report, ct) =>
         {
             foreach (var p in paths)
-                UploadPath(fs, p, Posix.Combine(remoteDir, Path.GetFileName(p.TrimEnd('\\'))), overwrite, report, ct);
+                if (UploadPath(fs, p, Posix.Combine(remoteDir, Path.GetFileName(p.TrimEnd('\\'))), overwrite, report, ct)) done.Add(p);
         });
         ShowError(owner, err);
-        return err == null;
+        return err == null ? done : [];
     }
 
-    private static void UploadPath(IRemoteFs fs, string local, string remote, bool overwrite, Action<string> report, CancellationToken ct)
+    /// <summary>Întoarce false dacă a sărit cel puțin un fișier (și din subfoldere).</summary>
+    internal static bool UploadPath(IRemoteFs fs, string local, string remote, bool overwrite, Action<string> report, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (Directory.Exists(local))
         {
+            bool complete = true;
             if (!fs.Exists(remote)) fs.MakeDir(remote);
             foreach (var e in Directory.EnumerateFileSystemEntries(local))
-                UploadPath(fs, e, Posix.Combine(remote, Path.GetFileName(e)), overwrite, report, ct);
+                complete &= UploadPath(fs, e, Posix.Combine(remote, Path.GetFileName(e)), overwrite, report, ct);
+            return complete;
         }
         else
         {
-            if (!overwrite && fs.Exists(remote)) return;
+            if (!overwrite && fs.Exists(remote)) return false;
             report(Path.GetFileName(local));
             fs.Upload(local, remote);
+            return true;
         }
     }
 
-    public static bool Download(Window owner, IRemoteFs fs, IList<FileItem> items, string localDir)
+    /// <summary>Întoarce elementele descărcate complet (fără nimic sărit); la eroare sau anulare, lista e goală.</summary>
+    public static List<FileItem> Download(Window owner, IRemoteFs fs, IList<FileItem> items, string localDir)
     {
-        int conflicts = items.Count(i => File.Exists(Path.Combine(localDir, i.FileName)) || Directory.Exists(Path.Combine(localDir, i.FileName)));
-        if (!Conflicts(owner, conflicts, out bool overwrite)) return false;
+        int conflicts;
+        try { conflicts = items.Select(i => LocalPath(localDir, i.FileName)).Count(p => File.Exists(p) || Directory.Exists(p)); }
+        catch (Exception ex) { ShowError(owner, ex); return []; }
+        if (!Conflicts(owner, conflicts, out bool overwrite)) return [];
 
+        var done = new List<FileItem>();
         var err = TransferWindow.Run(owner, Loc.T("xferDownload"), (report, ct) =>
         {
             foreach (var it in items)
-                DownloadPath(fs, it.FullName, it.IsDir, Path.Combine(localDir, it.FileName), overwrite, report, ct);
+                if (DownloadPath(fs, it.FullName, it.IsDir, LocalPath(localDir, it.FileName), overwrite, report, ct)) done.Add(it);
         });
         ShowError(owner, err);
-        return err == null;
+        return err == null ? done : [];
     }
 
-    private static void DownloadPath(IRemoteFs fs, string remote, bool isDir, string local, bool overwrite, Action<string> report, CancellationToken ct)
+    /// <summary>Întoarce false dacă a sărit cel puțin un fișier (și din subfoldere).</summary>
+    internal static bool DownloadPath(IRemoteFs fs, string remote, bool isDir, string local, bool overwrite, Action<string> report, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (isDir)
         {
+            bool complete = true;
             Directory.CreateDirectory(local);
             foreach (var e in fs.List(remote))
-                DownloadPath(fs, Posix.Combine(remote, e.Name), e.IsDir, Path.Combine(local, e.Name), overwrite, report, ct);
+                complete &= DownloadPath(fs, Posix.Combine(remote, e.Name), e.IsDir, LocalPath(local, e.Name), overwrite, report, ct);
+            return complete;
         }
         else
         {
-            if (!overwrite && File.Exists(local)) return;
+            if (!overwrite && File.Exists(local)) return false;
             report(Posix.Leaf(remote));
             fs.Download(remote, local);
+            return true;
         }
     }
 
@@ -485,8 +510,9 @@ internal static class RemoteOps
     {
         if (item.IsDir || item.IsParent) return;
         string dir = Path.Combine(Path.GetTempPath(), "Commander", "remote", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        string local = Path.Combine(dir, item.FileName);
+        string local;
+        try { local = LocalPath(dir, item.FileName); Directory.CreateDirectory(dir); }
+        catch (Exception ex) { ShowError(owner, ex); return; }
         var err = TransferWindow.Run(owner, Loc.T("xferOpen"), (report, ct) =>
         {
             report(item.FileName);
