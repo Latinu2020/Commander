@@ -92,8 +92,15 @@ internal sealed class FtpFs : IRemoteFs
           .ToList();
 
     public bool Exists(string path) => _c.FileExists(path) || _c.DirectoryExists(path);
-    public void Download(string remote, string local) => _c.DownloadFile(local, remote, FtpLocalExists.Overwrite);
-    public void Upload(string local, string remote) => _c.UploadFile(local, remote, FtpRemoteExists.Overwrite, false);
+    public void Download(string remote, string local) => Require(_c.DownloadFile(local, remote, FtpLocalExists.Overwrite), remote);
+    public void Upload(string local, string remote) => Require(_c.UploadFile(local, remote, FtpRemoteExists.Overwrite, false), remote);
+
+    // FluentFTP poate întoarce Failed fără excepție; fără verificare, o mutare ar șterge sursa necopiată
+    private static void Require(FtpStatus status, string remote)
+    {
+        if (status != FtpStatus.Success) throw new IOException(Loc.F("xferFailed", remote));
+    }
+
     public void MakeDir(string path) => _c.CreateDirectory(path);
     public void DeleteFile(string path) => _c.DeleteFile(path);
     public void DeleteEmptyDir(string path) => _c.DeleteDirectory(path);
